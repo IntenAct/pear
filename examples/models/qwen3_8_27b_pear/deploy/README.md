@@ -7,9 +7,9 @@ vLLM on one GPU, and `run_station.sh` lets it drive a YAM or an SO-101 robot fro
 
 | GPU | `GPU` | Model | KV cache |
 | --- | --- | --- | --- |
-| GB300 | `gb300` | NVFP4 or bf16 | bf16 |
+| GB300 | `gb300` | NVFP4 or BF16 | BF16 or FP8 |
 | RTX 5090 | `rtx5090` | NVFP4 | FP8 |
-| RTX PRO 6000 | `rtxpro6000` | NVFP4 | bf16 or FP8 |
+| RTX PRO 6000 | `rtxpro6000` | NVFP4 | BF16 or FP8 |
 
 The model is served with a DFlash draft of it.
 
