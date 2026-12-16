@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState, type CSSProperties} from 'react';
 import {Cable, Maximize2, Video} from 'lucide-react';
 import type {ServerState} from './protocol';
 import './Camera.css';
@@ -20,10 +20,13 @@ export function Camera({role, label, state, connected, frame, large = false, onE
   const cameraError = state?.cameras.errors ? state.cameras.errors[role] : state?.cameras.error;
   const fresh = connected && info && info.age < CAMERA_FRESH_AGE_S && !cameraError;
   const simulated = state?.backend === 'fake';
-  const [size, setSize] = useState(''); // the latest frame's, which is the camera's own resolution
-  const footer = [size, info && `${Math.round(info.age * 1000)} ms old`].filter(Boolean).join(' · ');
+  const [size, setSize] = useState<{width: number; height: number}>();
+  const style = size && ({'--frame-ratio': size.width / size.height} as CSSProperties);
+  const footer = [size && `${size.width} × ${size.height}`, info && `${Math.round(info.age * 1000)} ms old`]
+    .filter(Boolean)
+    .join(' · ');
   return (
-    <div className={`camera ${large ? 'large' : ''}`}>
+    <div className={`camera ${large ? 'large' : ''}`} style={style}>
       <div className="camera-head">
         <span>
           <Video size={15} />
@@ -39,7 +42,9 @@ export function Camera({role, label, state, connected, frame, large = false, onE
           <img
             src={frame}
             alt={`${label} ${simulated ? 'simulation' : 'camera'} feed`}
-            onLoad={(e) => setSize(`${e.currentTarget.naturalWidth} × ${e.currentTarget.naturalHeight}`)}
+            onLoad={({currentTarget: {naturalWidth: width, naturalHeight: height}}) => {
+              if (width !== size?.width || height !== size.height) setSize({width, height});
+            }}
           />
         )}
         <div className="camera-cross" />

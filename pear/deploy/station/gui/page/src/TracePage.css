@@ -94,10 +94,13 @@ body {
 .trace-images {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: flex-end;
   gap: 6px;
 }
 .trace-images img {
   width: 120px;
+  max-height: 120px;
+  object-fit: contain;
   border-radius: 10px;
 }

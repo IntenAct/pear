@@ -27,7 +27,7 @@ from pear.deploy.station.exceptions import OperatorPaused
 
 if TYPE_CHECKING:  # annotations only: the SDK is imported where a client is made
     from openai import AsyncStream
-    from openai.types.chat import ChatCompletionChunk
+    from openai.types.chat import ChatCompletion, ChatCompletionChunk
 
 
 class ImageCacheMiss(Exception):
@@ -49,8 +49,7 @@ class VLLMProgress(TurnProgress):
 
 
 class VLLMClient(ModelClient):
-    """A client of a vLLM server's Chat Completions, which keeps the conversation itself and names the images the
-    server already has by their UUIDs."""
+    """A Chat Completions client for streaming vLLM servers and non-streaming relays with inline images."""
 
     LABEL = "vLLM"  # names the client in its messages
     PROVIDER = "vllm"  # names the client in its performance reports
@@ -94,6 +93,7 @@ class VLLMClient(ModelClient):
         base_url: str,
         model: str,
         api_key_file: str | None = None,
+        stream: bool = True,
         max_output_tokens: int | None = MAX_OUTPUT_TOKENS,
         context_limit: int = CONTEXT_LIMIT,
         max_images: int = MAX_IMAGES,
@@ -105,6 +105,8 @@ class VLLMClient(ModelClient):
     ) -> None:
         if type(model) is not str or not model:
             raise ValueError("model must be the name the server serves the model under, a non-empty string")
+        if type(stream) is not bool:
+            raise ValueError("stream must be true or false")
         positive_counts = {"context_limit": context_limit, "max_images": max_images}
         if max_output_tokens is not None:
             positive_counts["max_output_tokens"] = max_output_tokens
@@ -130,6 +132,7 @@ class VLLMClient(ModelClient):
         super().__init__(system_prompt, timeout_s=timeout_s)
         self.base_url = service_url
         self.model = model
+        self.stream = stream
         # holds the server's API key, absolute once the station's configuration is read; None: the server asks for none
         self.api_key_file = api_key_file
         self.max_output_tokens = max_output_tokens
@@ -197,14 +200,14 @@ class VLLMClient(ModelClient):
         turn = VLLMProgress(on_event=on_event, cancellation=cancellation, start_time=time.monotonic())
 
         try:
-            return await self._stream(turn, model_input, resends_images=False)
+            return await self._complete(turn, model_input, resends_images=False)
         except ImageCacheMiss:
             turn.on_event(ModelEvent.NOTICE, {"message": "Image cache missed; resending saved images once."})
 
-        return await self._stream(turn, model_input, resends_images=True)
+        return await self._complete(turn, model_input, resends_images=True)
 
-    async def _stream(self, turn: VLLMProgress, model_input: ModelInput, *, resends_images: bool) -> ModelOutput:
-        """Sends the conversation with ``model_input`` once and returns the answer the server streams."""
+    async def _complete(self, turn: VLLMProgress, model_input: ModelInput, *, resends_images: bool) -> ModelOutput:
+        """Sends the conversation once and reads either a stream or a single completion."""
         OperatorPaused.check_cancelled(turn.cancellation)
         OperatorPaused.check_cancelled(self._abort_event)
         turn.has_visible_output = False
@@ -223,8 +226,7 @@ class VLLMClient(ModelClient):
         request = dict(
             model=self.model,
             messages=messages,
-            stream=True,
-            stream_options={"include_usage": True, "continuous_usage_stats": True},
+            stream=self.stream,
             max_tokens=self.max_output_tokens,
             **self.sampling,
             extra_body={
@@ -237,17 +239,23 @@ class VLLMClient(ModelClient):
             },
         )
 
+        if self.stream:
+            request["stream_options"] = {"include_usage": True, "continuous_usage_stats": True}
+
         try:
-            stream = await self._open_stream(turn, request)
-            async with stream:
-                async for chunk in stream:
-                    self._receive(turn, chunk)
+            response = await self._send(turn, request)
+            if self.stream:
+                async with response:
+                    async for chunk in response:
+                        self._receive(turn, chunk)
+            else:
+                self._receive(turn, response)
 
             return self._output(turn)
         except Exception as exc:
             OperatorPaused.check_cancelled(turn.cancellation)
             OperatorPaused.check_cancelled(self._abort_event)
-            if not resends_images and not turn.has_visible_output and self._is_cache_miss(exc):
+            if self.stream and not resends_images and not turn.has_visible_output and self._is_cache_miss(exc):
                 raise ImageCacheMiss from exc
             if self._is_context_overflow(exc):
                 raise ContextLimit(self.CONTEXT_FULL) from exc
@@ -264,7 +272,7 @@ class VLLMClient(ModelClient):
                 messages.append(dict(message))
                 continue
 
-            sends_data = resends_images or content is pending_input
+            sends_data = not self.stream or resends_images or content is pending_input
             parts = []
             for image in content.reference_images:
                 image_count += 1
@@ -284,14 +292,17 @@ class VLLMClient(ModelClient):
         return messages, upload_count, image_count
 
     def _image_part(self, image: CameraImage | ReferenceImage, sends_data: bool) -> dict[str, Any]:
-        """Returns an image as a part of a message: its UUID alone for an image the server's cache holds, with its
-        data when the server may not hold it."""
+        """Only the streaming vLLM endpoint accepts image cache UUIDs."""
         image_url = {"url": self.IMAGE_URL_PREFIX + image.base64()} if sends_data else None
+        part = {"type": "image_url", "image_url": image_url}
+        if self.stream:
+            part["uuid"] = image.uuid
+        return part
 
-        return {"type": "image_url", "image_url": image_url, "uuid": image.uuid}
-
-    async def _open_stream(self, turn: VLLMProgress, request: dict[str, Any]) -> AsyncStream[ChatCompletionChunk]:
-        """Sends ``request`` and returns its stream once the server answers; a request whose connection failed before
+    async def _send(
+        self, turn: VLLMProgress, request: dict[str, Any]
+    ) -> AsyncStream[ChatCompletionChunk] | ChatCompletion:
+        """Sends ``request`` and returns its response; a request whose connection failed before
         any answer, as one the server had just closed does, is sent once more on a new one."""
         from openai import APIConnectionError, APITimeoutError
 
@@ -304,8 +315,8 @@ class VLLMClient(ModelClient):
 
         return await self.openai_client.chat.completions.create(**request)
 
-    def _receive(self, turn: VLLMProgress, chunk: ChatCompletionChunk) -> None:
-        """Takes one chunk of the stream: what the server reports of the request, and the next text of the answer."""
+    def _receive(self, turn: VLLMProgress, chunk: ChatCompletionChunk | ChatCompletion) -> None:
+        """Reports the text and usage from one stream chunk or the complete reply."""
         if getattr(chunk, "error", None):
             raise ValueError(str(chunk.error))
         if getattr(chunk, "metrics", None) is not None:
@@ -315,10 +326,10 @@ class VLLMClient(ModelClient):
             turn.token_rate.add(self.REQUEST_ID, turn.usage["output"], time.monotonic())
 
         for choice in chunk.choices:
-            delta = choice.delta
+            delta = choice.delta if self.stream else choice.message
             reasoning_text = getattr(delta, "reasoning", None) or getattr(delta, "reasoning_content", None) or ""
             text = delta.content or ""
-            if (reasoning_text or text) and turn.note_output():
+            if (reasoning_text or text) and turn.note_output() and self.stream:
                 self._emit_performance(turn, RequestStatus.STREAMING)
             turn.has_visible_output = turn.has_visible_output or bool(reasoning_text or text)
             turn.reasoning += reasoning_text
@@ -335,14 +346,16 @@ class VLLMClient(ModelClient):
         # the server's counts are cumulative and hold the reasoning's tokens: they are reported at intervals, and no
         # count is estimated from the text or the chunks
         now = time.monotonic()
-        if chunk.usage is not None and (
-            turn.last_usage_time is None or now - turn.last_usage_time >= self.USAGE_INTERVAL_S
+        if (
+            self.stream
+            and chunk.usage is not None
+            and (turn.last_usage_time is None or now - turn.last_usage_time >= self.USAGE_INTERVAL_S)
         ):
             turn.on_event(ModelEvent.USAGE, {**turn.usage, "final": False})
             self._emit_performance(turn, RequestStatus.STREAMING)
             turn.last_usage_time = now
 
-    def _usage(self, chunk: ChatCompletionChunk) -> Usage:
+    def _usage(self, chunk: ChatCompletionChunk | ChatCompletion) -> Usage:
         """Returns the token counts a chunk reports, with the model's context length."""
         usage: Usage = {
             "input": chunk.usage.prompt_tokens,
@@ -356,8 +369,7 @@ class VLLMClient(ModelClient):
         return usage
 
     def _output(self, turn: VLLMProgress) -> ModelOutput:
-        """Returns the answer of a stream the model ended itself, after the request's last reports; raises for a
-        stream that ended any other way."""
+        """Reports the final usage and answer only for a normally finished completion."""
         if turn.finish_reason == self.LENGTH_FINISH_REASON and self.max_output_tokens is None:
             # with no limit of the client's own, the server cuts an answer only where the context ends
             raise ContextLimit(self.CONTEXT_FULL)

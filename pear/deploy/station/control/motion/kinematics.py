@@ -11,6 +11,9 @@ from pear.deploy.station.control.motion.actions import StrictModel
 class UnreachablePoseError(ValueError):
     """Raised when a requested pose fails the offline inverse kinematics; nothing was commanded."""
 
+    arm_errors: dict[str, str] | None = None
+    collision = False
+
 
 class BaseKinematics(ABC):
     """The base of a robot's kinematics: what the model reads of the measured joints, and the parts of a solve that

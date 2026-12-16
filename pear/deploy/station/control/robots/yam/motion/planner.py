@@ -90,6 +90,8 @@ class PlannerProcess:
     """The planner process as the robot's process uses it: one request at a time, bounded in time, bound to its
     observation, and never retried."""
 
+    WORKER_CLASS = PlanningWorker
+    WORKER_NAME = "yam-planner"
     STARTUP_TIMEOUT_S = 30  # for the planner's first message
     REQUEST_TIMEOUT_S = 30  # the longest a request is waited for, whatever time its caller gives
     STOP_JOIN_S = 1  # for the planner to end: once it is told to, after SIGTERM and after SIGKILL
@@ -97,9 +99,9 @@ class PlannerProcess:
     def __init__(self, control_config: ControlConfig, robot_config: YAMConfig) -> None:
         self.connection, child_connection = WorkerProcess.CONTEXT.Pipe()
         self.worker = WorkerProcess(
-            PlanningWorker.main,
+            self.WORKER_CLASS.main,
             (child_connection, control_config, robot_config),
-            "yam-planner",
+            self.WORKER_NAME,
             self.STOP_JOIN_S,
             is_group_leader=False,
         )

@@ -2,6 +2,7 @@ import ctypes
 import dataclasses
 import io
 import logging
+import signal
 import threading
 import time
 from pathlib import Path
@@ -58,6 +59,8 @@ class StandInCapture:
     @staticmethod
     def slow_cleanup(serial, pixels, stamp, lock, messages, stop, reset):
         """Streams nothing and finishes its cleanup slowly once told to stop."""
+        # Ctrl+C reaches the capture process before the supervisor requests shutdown.
+        signal.raise_signal(signal.SIGINT)
         Path(serial).write_text("opened")
         stop.wait(10)
         # A real read may still be in flight when close requests shutdown.
@@ -346,13 +349,14 @@ def test_repeated_stream_failure_escalates_after_soft_retry(monkeypatch, tmp_pat
         source.close()
 
 
-def test_close_allows_inflight_read_and_cleanup_to_finish(monkeypatch, tmp_path):
+def test_capture_ignores_sigint_and_finishes_cleanup_on_close(monkeypatch, tmp_path):
     monkeypatch.setattr(cameras.CaptureWorker, "main", StandInCapture.slow_cleanup)
     marker = tmp_path / "graceful"
     source = cameras.LiveCameras(YAMSettings.with_cameras([CameraConfig(role="top", serial=str(marker))]))
-    Waiting.until(marker.exists, WAIT_S, POLL_S)
-
-    source.close()
+    try:
+        Waiting.until(marker.exists, WAIT_S, POLL_S)
+    finally:
+        source.close()
 
     assert marker.read_text() == "closed gracefully"
     assert all(not t.is_alive() for t in source._threads)

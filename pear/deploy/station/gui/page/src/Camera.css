@@ -1,4 +1,6 @@
 .camera {
+  --frame-ratio: calc(4 / 3);
+  min-width: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 11px;
@@ -39,12 +41,13 @@
 }
 .camera-image {
   position: relative;
-  aspect-ratio: 4/3;
+  aspect-ratio: var(--frame-ratio);
   background: var(--camera-well);
-  max-height: 340px;
   overflow: hidden;
 }
 .camera-image > img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -54,6 +57,7 @@
   position: absolute;
   top: 50%;
   left: 50%;
+  transform: translate(-50%, -50%);
   width: 15px;
   height: 15px;
   border: 1px solid var(--camera-cross);
@@ -95,15 +99,8 @@
   text-align: center;
 }
 .camera.large {
-  width: min(100%, 1000px);
-}
-.camera.large .camera-image {
-  max-height: 70vh;
-}
-@media (min-width: 1500px) {
-  .camera-image {
-    max-height: 360px;
-  }
+  --preview-height: min(80dvh, 100dvh - 160px);
+  width: min(100%, 1000px, var(--preview-height) * var(--frame-ratio) + 2px);
 }
 @media (max-width: 1050px) {
   .camera-head {
@@ -131,21 +128,17 @@
     padding: 3px;
     margin-left: auto;
   }
-  .camera-image {
-    aspect-ratio: 4/3;
-  }
 }
 @media (min-width: 1000px) {
   .camera-head {
     padding: 10px 13px;
   }
-  .camera-grid .camera-image {
-    height: clamp(130px, 21vh, 240px);
-    max-height: none;
-    aspect-ratio: auto;
+  .camera-grid .camera {
+    /* Share the full row in proportion to each feed's width at a common height. */
+    flex: var(--frame-ratio) 1 0;
   }
-  .single-camera .camera-grid .camera:not(.arm-state) .camera-image {
-    height: clamp(140px, 22vh, 280px);
-    aspect-ratio: 4/3;
+  .single-camera .camera-grid .camera:not(.arm-state) {
+    --preview-height: clamp(140px, 22dvh, 280px);
+    width: calc(var(--preview-height) * var(--frame-ratio) + 2px);
   }
 }

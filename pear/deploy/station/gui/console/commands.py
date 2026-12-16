@@ -242,6 +242,8 @@ class Commands:
             "model": console.model,
             "model_label": offered_model.label,
         }
+        if console.robot.is_simulated:
+            task["backend"] = "fake"
         if len(console.robot.ACTION_FORMATS) > 1:
             task["action_format"] = console.action_format.name
         reasoning_effort = getattr(offered_model.client_type, "REASONING_EFFORT", None)  # a client that names one
@@ -330,7 +332,11 @@ class Commands:
             task_run.active_turn = task_run.active_attempt_id = None
         console.set_phase(Phase.DISABLED)
         if cleanup_error is not None:
-            message = "Motors disabled; model session cleanup failed: " + str(cleanup_error)
+            message = (
+                f"Control released. Model session cleanup failed ({cleanup_error})"
+                if console.robot.PERSISTENT_HARDWARE
+                else "Motors disabled; model session cleanup failed: " + str(cleanup_error)
+            )
             console.record_error(RuntimeError(message))
 
     def _home(self, data: dict[str, Any]) -> None:

@@ -1,4 +1,5 @@
 import json
+import signal
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -59,6 +60,9 @@ class CaptureWorker:
         """The target of the capture process."""
         CaptureWorker(serial, pixels, frame_stamp, lock, error_sender, stop_event, resets_camera).run()
 
+    def start_color_stream(self):
+        return RealSenseCameras.start_color_stream(self.serial)
+
     def run(self) -> None:
         """Streams the camera's frames into the shared memory until told to stop; an error goes to the supervisor."""
         import pyrealsense2 as rs  # the camera's SDK: imported in the capture process alone
@@ -83,7 +87,7 @@ class CaptureWorker:
                 if self.stop_event.wait(self.RESET_WAIT_S):
                     return
 
-            pipeline, _ = RealSenseCameras.start_color_stream(self.serial)
+            pipeline, _ = self.start_color_stream()
             target = np.frombuffer(self.pixels, dtype=np.uint8).reshape(FRAME_SHAPE)
             warmup_frames = RealSenseCameras.WARMUP_FRAMES
             while not self.stop_event.is_set():
@@ -228,6 +232,16 @@ class LiveCameras(CameraSource):
             )
             self._exit_event.wait(delay_s)
 
+    @staticmethod
+    def capture_target(camera: CameraConfig):
+        return CaptureWorker.main, camera.serial
+
+    @staticmethod
+    def _capture_main(target, *args) -> None:
+        # The station handles Ctrl+C and tells each capture process to stop through its stop_event.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        target(*args)
+
     def _run_capture(self, camera: CameraConfig, resets_camera: bool) -> tuple[str, float, float]:
         """Runs one capture process of ``camera`` until it fails, stalls or the cameras close, and returns why it
         ended, when it started and when its last frame arrived."""
@@ -238,9 +252,10 @@ class LiveCameras(CameraSource):
         frame_stamp = context.RawArray("d", 2)  # the monotonic time and the number of the latest frame
         lock, stop_event = context.Lock(), context.Event()
         receiver, error_sender = context.Pipe(duplex=False)
+        target, source = self.capture_target(camera)
         worker = WorkerProcess(
-            CaptureWorker.main,
-            (camera.serial, pixels, frame_stamp, lock, error_sender, stop_event, resets_camera),
+            self._capture_main,
+            (target, source, pixels, frame_stamp, lock, error_sender, stop_event, resets_camera),
             f"camera-{camera.role}",
             self.TERMINATE_JOIN_S,
             is_group_leader=False,

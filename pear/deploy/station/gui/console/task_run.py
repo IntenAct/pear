@@ -164,6 +164,8 @@ class TaskRun:
         if kind == ModelEvent.PHASE:
             phase = Phase(data["phase"])
             console.set_phase(phase)
+            if phase == Phase.EXECUTING and console.robot.last_ik:
+                data = {**data, "ik": console.robot.last_ik}
             if phase == Phase.THINKING and self.inference_started_at is None:
                 self.inference_started_at = time.time()
             if self.active_turn:
@@ -244,6 +246,8 @@ class TaskRun:
             "dispatched": self.session.last_turn.is_dispatched,
             **result.to_record(),
         }
+        if execution["dispatched"] and result.status == MotionStatus.REJECTED and self.console.robot.last_ik:
+            execution["ik"] = self.console.robot.last_ik
         self.console.emit(TaskEventKind.EXECUTION, execution)
 
     def _reconcile_fault(self, error: Exception, turn_before_step: Turn | None) -> Exception:

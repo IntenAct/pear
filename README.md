@@ -44,7 +44,7 @@ PEAR evaluates with:
 PEAR deploys with:
 
 - A [model server](examples/models/qwen3_8_27b_pear/deploy/README.md): vLLM server on one GB300, RTX PRO 6000 or RTX 5090, with decode megakernels
-- A [robot station](examples/models/qwen3_8_27b_pear/deploy/README.md#drive-a-robot): the agent loop that drives a YAM or an SO-101 robot
+- A [robot station](examples/models/qwen3_8_27b_pear/deploy/README.md#drive-a-robot): the agent loop for YAM, SO-101 and [dual AgileX Piper](docs/getting_started/piper.md)
 
 ## News
 
@@ -91,6 +91,10 @@ Then start a Ray cluster and launch your first run:
 | --- | --- | --- |
 | [YAM](https://github.com/i2rt-robotics/i2rt) | two, with grippers | deployment |
 | [SO-101](https://github.com/TheRobotStudio/SO-ARM100) | one, with a gripper | deployment |
+| [AgileX Piper](docs/getting_started/piper.md) | two, with grippers | offline tested, site commissioning required |
+
+On a [configured PiPER station](docs/getting_started/piper.md), run `./start-piper --status` to inspect the service.
+Running `./start-piper` starts the hardware service, **enables and homes both arms with open grippers**, then serves the GUI in the same terminal.
 
 ## Supported Hardware
 

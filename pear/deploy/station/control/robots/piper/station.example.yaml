@@ -1,0 +1,31 @@
+# Copy to your station. Identity and measured geometry are intentionally missing.
+robot_class: pear.deploy.station.control.robots.piper.robot.PiperRobot
+run_dir: ${oc.env:WORK_DIR,/tmp}/runs/piper
+robot:
+  hardware_service:
+    backend: socketcan
+  arms:
+    # Bind each adapter by unique serial or by the verified full USB interface path.
+    left: {channel: fl, adapter_serial: null, adapter_bus_info: null}
+    right: {channel: fr, adapter_serial: null, adapter_bus_info: null}
+  cameras:
+    - {role: left, serial: "948122070948", rotate_deg: 0}
+    - {role: top, serial: "936322072060", rotate_deg: 0}
+    - {role: right, serial: "132422070919", rotate_deg: 0}
+  geometry:
+    base_spacing_m: null
+    workspace_z_min_m: null
+    # Optional per side. An omitted camera and bracket are not checked for collisions.
+    wrist_boxes: {}
+    # Fixed obstacles have the same six fields in station coordinates.
+    obstacles: []
+default_model: served
+models:
+  served:
+    label: PEAR
+    client_class: pear.deploy.station.agent_loop.clients.vllm.VLLMClient
+    client:
+      base_url: http://127.0.0.1:8000/v1
+      model: served
+      # For non-streaming relays, send every image inline, including those from prior turns.
+      # stream: false

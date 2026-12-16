@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# One operator launch. Starting without arguments enables both arms and moves to Home.
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+export WORK_DIR="$PWD/.station"
+export PATH="$WORK_DIR/envs/station/bin:$PATH"
+unset PYTHONPATH PYTHONHOME LD_LIBRARY_PATH VIRTUAL_ENV
+export PYTHONUNBUFFERED=1
+# This station and the site model are reached directly. Keep the parent shell unchanged.
+unset HTTP_PROXY HTTPS_PROXY ALL_PROXY http_proxy https_proxy all_proxy
+site="$PWD/piper_station.yaml"
+cli="$WORK_DIR/envs/station/bin/pear-station"
+case "${1:-}" in
+  -h|--help)
+    echo "Usage: ./start-piper [--status]"
+    echo "No arguments: start PiPER, enable both arms, open grippers, Home, then serve PEAR in the foreground."
+    echo "Ctrl+C closes the GUI and any hardware service started here. Motors may remain powered."
+    echo "--status: read the hardware service without taking control."
+    exit 0 ;;
+  --status)
+    [[ $# == 1 ]] || exit 2
+    exec "$cli" piper service status --config "$site" ;;
+  '') [[ $# == 0 ]] || exit 2 ;;
+  *) echo "Unknown argument. Use ./start-piper --help" >&2; exit 2 ;;
+esac
+# A suspended GUI would retain its listening socket while missing heartbeats.
+trap '' TSTP
+exec "$cli" piper start --config "$site" --yes

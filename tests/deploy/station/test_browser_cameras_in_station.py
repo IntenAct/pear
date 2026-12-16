@@ -1,7 +1,9 @@
 import json
+from io import BytesIO
 from pathlib import Path
 
 import pytest
+from PIL import Image
 from playwright.sync_api import BrowserContext, Page, Route, WebSocketRoute, expect
 
 from waiting import Waiting
@@ -11,6 +13,44 @@ EXPECT_TIMEOUT_S = 5.0  # how long a poll looks for its value: as long as Playwr
 POLL_S = 0.1  # between two looks of a poll
 
 pytestmark = pytest.mark.usefixtures("station_login")
+
+
+def test_camera_previews_and_enlargement_follow_frame_proportions(page: Page, context: BrowserContext) -> None:
+    state = context.request.get("/api/state").json()
+    sockets: list[WebSocketRoute] = []
+
+    def serve_live(ws: WebSocketRoute) -> None:
+        sockets.append(ws)
+        ws.on_message(lambda _: ws.send(json.dumps({"type": "state", "data": state})))
+
+    page.route_web_socket("**/api/live*", serve_live)
+    page.goto("/")
+    expect(page.get_by_text("Connected", exact=True)).to_be_visible()
+    for index, size in enumerate([(640, 480), (640, 360), (360, 480)]):
+        frame = BytesIO()
+        Image.new("RGB", size).save(frame, format="JPEG")
+        sockets[0].send(bytes([index]) + frame.getvalue())
+
+    previews = page.locator(".camera-grid .camera-image img")
+    expanded = page.locator(".camera.large .camera-image img")
+    expect(previews).to_have_count(3)
+    matches_frame = """imgs => imgs.every(img => {
+        const box = img.parentElement.getBoundingClientRect();
+        return box.width > 0 && Math.abs(box.width - box.height * img.naturalWidth / img.naturalHeight) < 1;
+    })"""
+    for width, height in [(1280, 800), (1920, 1080), (390, 844)]:
+        page.set_viewport_size({"width": width, "height": height})
+        Waiting.until(lambda: previews.evaluate_all(matches_frame), EXPECT_TIMEOUT_S, POLL_S)
+        assert page.locator(".camera-grid .camera").evaluate_all("""cards => {
+            const lower = document.querySelector('.lower-grid').getBoundingClientRect();
+            return Math.abs(cards[0].getBoundingClientRect().left - lower.left) < 1 &&
+                   Math.abs(cards.at(-1).getBoundingClientRect().right - lower.right) < 1;
+        }""")
+        page.get_by_role("button", name="Expand Overhead").click()
+        expect(expanded).to_be_visible()
+        Waiting.until(lambda: expanded.evaluate_all(matches_frame), EXPECT_TIMEOUT_S, POLL_S)
+        expect(expanded).to_be_in_viewport(ratio=1)
+        page.get_by_role("button", name="Close camera").click()
 
 
 def test_one_failed_camera_leaves_healthy_previews_visible_and_gates_motor_enable(

@@ -8,3 +8,9 @@ __pycache__/
 /3rdparty/verl/src*/
 # what npm installs for a build of the robot station's page
 /pear/deploy/station/gui/page/node_modules/
+
+# Local PiPER site, station runtime and generated wheels
+/.station/
+/piper_station.yaml
+/piper_measurements.yaml
+/build/

@@ -126,6 +126,7 @@ h1 span {
 .camera-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
   gap: 17px;
 }
 .feed-note {
@@ -253,10 +254,9 @@ h1 span {
 /* Keep the task composer and motion controls within a laptop viewport. */
 @media (min-width: 1000px) {
   .app-shell {
-    height: 100dvh;
+    min-height: 100dvh;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
   }
   .topbar {
     height: 64px;
@@ -266,8 +266,8 @@ h1 span {
   }
   main {
     width: 100%;
-    min-height: 0;
-    flex: 1;
+    /* Let the document scroll, even when the workspace is narrower than the window. */
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     padding: 18px 28px 0;
@@ -282,13 +282,18 @@ h1 span {
   .camera-grid {
     flex-shrink: 0;
   }
+  .app-shell:not(.single-camera) .camera-grid {
+    display: flex;
+    gap: 18px;
+  }
   .feed-note {
     margin: 9px 0 13px;
     flex-shrink: 0;
   }
   .lower-grid {
-    flex: 1;
-    min-height: 0;
+    flex: 1 0 0px;
+    /* Short screens can scroll past the previews to reach the composer and controls. */
+    min-height: 290px;
     grid-template-columns: minmax(0, 1fr) 305px;
     gap: 18px;
   }

@@ -1,0 +1,20 @@
+# Offline only. Ideal joint tracking, synthetic frames, example geometry.
+robot_class: pear.deploy.station.control.robots.piper.robot.PiperRobot
+run_dir: ${oc.env:WORK_DIR,/tmp}/runs/piper-sim
+robot:
+  hardware_service:
+    backend: simulated
+  geometry:
+    base_spacing_m: 0.60
+    workspace_z_min_m: 0.01
+    wrist_boxes:
+      left: [-0.060, 0.0, 0.042, 0.040, 0.100, 0.060]
+      right: [-0.060, 0.0, 0.042, 0.040, 0.100, 0.060]
+default_model: served
+models:
+  served:
+    label: PEAR
+    client_class: pear.deploy.station.agent_loop.clients.vllm.VLLMClient
+    client:
+      base_url: http://127.0.0.1:8000/v1
+      model: served

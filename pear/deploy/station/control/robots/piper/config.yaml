@@ -1,0 +1,71 @@
+# Appliance defaults. Supply measured site values in a separate station file.
+robot_class: pear.deploy.station.control.robots.piper.robot.PiperRobot
+port: 18801
+robot:
+  hardware_service:
+    backend: socketcan
+    socket_path: null  # private per-user runtime directory
+    lease_s: 0.5
+  position_tolerance: 0.02
+  gripper_tolerance: 0.015
+  feedback_position_tolerance: 0.02
+  velocity_tolerance: 0.06
+  gripper_contact_confirm_s: 0.25
+  gripper_contact_effort_ratio: 0.0
+  home:
+    left_pose: [0, 0, 0, 0, 0, 0, 1]
+    right_pose: [0, 0, 0, 0, 0, 0, 1]
+    joint_tolerance: [0.02, 0.02, 0.025, 0.02, 0.02, 0.02]
+    speed_scale: 1
+    settle_window_s: 0.5
+    arrival_timeout_s: 30
+    limits:
+      velocity: [0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3]
+      acceleration: [0.6, 0.6, 0.6, 0.6, 0.6, 0.6, 0.6]
+      jerk: [2, 2, 2, 2, 2, 2, 2]
+  arms:
+    left:
+      channel: fl
+      adapter_serial: null
+      adapter_bus_info: null
+      firmware_version: S-V1.8-8
+      joint_speed_percent: 100
+      joint_offsets: [0, 0, 0, 0, 0, 0]
+      gripper_max_m: 0.1
+      gripper_force_n: 1
+      limits: &limits
+        # Intersection of the Piper SDK and URDF limits (rad), then normalized gripper opening.
+        lower_bounds: [-2.6179938, 0, -2.9670597, -1.7453292, -1.221730, -2.0943951, 0]
+        upper_bounds: [2.6179938, 3.1415926, 0, 1.7453292, 1.221730, 2.0943951, 1]
+        velocity: [1, 1, 1, 0.9, 0.9, 0.9, 0.6]
+        acceleration: [2, 2, 2, 2.5, 2.5, 2.5, 1.5]
+        jerk: [10, 10, 10, 12, 12, 12, 6]
+        tracking_error: [0.12, 0.12, 0.12, 0.15, 0.15, 0.15, 0.20]
+    right:
+      channel: fr
+      adapter_serial: null
+      adapter_bus_info: null
+      firmware_version: S-V1.8-8
+      joint_speed_percent: 100
+      joint_offsets: [0, 0, 0, 0, 0, 0]
+      gripper_max_m: 0.1
+      gripper_force_n: 1
+      limits: *limits
+  cameras:
+    - {role: left, serial: "948122070948"}
+    - {role: top, serial: "936322072060"}
+    - {role: right, serial: "132422070919"}
+  geometry:
+    base_spacing_m: null
+    workspace_z_min_m: null  # table including clearance, relative to base plane
+    tcp_z_offset_m: 0.1425
+    flange_roll_offset_rad: 0
+    position_residual_m: 0.0005
+    rotation_residual_rad: 0.005
+    max_tilt_adjustment_rad: 0.0  # Strict IK. Alternative orientations are suggestions only.
+    max_rotation_rad: 3.141592653589793
+    collision_margin_m: 0.003
+    # Bounding boxes [center x,y,z, size x,y,z] in meters, including brackets.
+    # Optional wrist boxes use the local gripper mount frame, obstacles the station frame.
+    wrist_boxes: {}
+    obstacles: []

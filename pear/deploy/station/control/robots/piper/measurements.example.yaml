@@ -1,0 +1,14 @@
+# Off-line survey only. All values are millimetres. No automatic enable or zeroing.
+# 安装面等高、底座朝向平行、前后齐平时，量左右底座转轴中心距。
+base_spacing_mm: null
+# 以底座安装面为 0，桌面低于安装面填负数。净空单独填，不要重复相加。
+table_z_mm: null
+clearance_mm: null
+# 选填，留空保留原有配置。每侧按 [X最小, X最大, Y最小, Y最大, Z最小, Z最大] 包含相机、支架和凸出件。
+# 局部坐标原点为法兰端面中心，+Z 指向指尖，+Y 指向左指，标准夹爪水平向前时 +X 向下。
+wrist_bounds_mm:
+  left: null
+  right: null
+# 新增固定障碍物也用 [X最小, X最大, Y最小, Y最大, Z最小, Z最大]。原点为两底座中心连线的中点。
+# 共享坐标 +X 向前、+Y 向左、+Z 向上。已有站点中的障碍物会保留。
+obstacles_mm: []

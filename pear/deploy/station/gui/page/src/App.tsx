@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {lazy, Suspense, useEffect, useState} from 'react';
 import {AlertCircle, Cable, History, Layers, Radio, Square, X} from 'lucide-react';
 import './theme.css';
 import './App.css';
@@ -17,6 +17,7 @@ import {ConfirmationDialog, type DialogKind} from './ConfirmationDialog';
 import {ImagePreview} from './TaskImages';
 import {Turns} from './turns';
 
+const PiperIK = lazy(() => import('./PiperIK'));
 const clientId = crypto.randomUUID();
 const IMAGE_UNAVAILABLE = /image.*(expired|unavailable)/i;
 
@@ -176,6 +177,11 @@ export function App() {
             : 'Live preview · Model observations are captured separately for each step'}
           <span>LIVE VIEW</span>
         </div>
+        {!isHistory && profile?.name === 'piper' && (
+          <Suspense fallback={null}>
+            <PiperIK robot={state?.robot} connected={connected} events={task ? activeEvents : []} />
+          </Suspense>
+        )}
         {(error || state?.error) && (
           <div className="alert" role="alert">
             <AlertCircle size={17} />

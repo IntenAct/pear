@@ -56,9 +56,11 @@ robodojo = ["ray", "numpy"]
 evalscope = ["evalscope", "emoji", "syllapy"]
 # the robot station (pear/deploy/station): its control and its configurations, the GUI service, the model clients, the
 # YAM's cameras, the SO-101's bus and kinematics through lerobot, whose torch nothing runs, its gravity model through
-# pinocchio (pin), and the tests; the YAM's SDK comes from its commit (scripts/install/versions.env)
+# pinocchio (pin), Piper's collision geometry, IK and CAN dependencies, and the tests. The robot SDKs are pinned
+# separately in scripts/install/versions.env (YAM) and scripts/install/piper/install.sh (Piper).
 station = [
     "numpy", "pyyaml", "pydantic", "omegaconf", "ruckig", "aiohttp", "pillow", "imageio-ffmpeg", "openai",
+    "scipy", "coal-library", "python-can", "typing-extensions",
     "pyrealsense2", "lerobot[feetech,kinematics]", "pin", "torch", "torchvision", "pytest", "pytest-xdist", "playwright",
 ]
 # the model server (pear/deploy/server): vLLM with the torch and FlashInfer it brings, Hydra and uvloop, what the
@@ -90,11 +92,12 @@ exclude = ["pear.deploy.station.gui.page*"]  # the page's sources and what npm i
 [tool.setuptools.package-data]
 # the prompts, the families' tool configs and episodes, the agent loop's registry entry, RoboDojo's Isaac Python wrapper
 # and inotify shim, the rollout's and the server's kernels' CUDA sources and utils/sitecustomize/ (no package: examples/
-# put it on the path); of the robot station, the page's bundle, the video's fonts and the SO-101's description
+# put it on the path); of the robot station, the page's bundle, the video's fonts and the SO-101 and Piper descriptions
 pear = [
     "**/*.md", "**/*.yaml", "**/*.json", "**/*.sh", "**/*.c", "**/*.cu", "**/*.cuh",
     "utils/sitecustomize/sitecustomize.py", "deploy/station/gui/static/**", "deploy/station/records/video/fonts/*",
     "deploy/station/control/robots/so101/description/*",
+    "deploy/station/control/robots/piper/description/*",
 ]
 
 [tool.setuptools.exclude-package-data]

@@ -1,19 +1,48 @@
 type CameraProfile = {role: string; label: string};
 
 type RobotProfile = {
+  name?: string;
   title: string;
   cameras: CameraProfile[];
   home_sides: string[];
   home_keep_grippers: boolean;
+  persistent_hardware?: boolean;
   joints: string[];
 };
 
 type ModelChoice = {id: string; label: string; action_format?: string};
 
+export type Side = 'left' | 'right';
+// Homogeneous station transforms in row-major order, translations in meters.
+export type ArmView = {
+  points: number[][];
+  tcp: number[][];
+  joints_rad: number[];
+  opening_m: number;
+  mount_rad: number;
+};
+export type IKFeedback = {floor: number; arms: Record<Side, ArmView>};
+export type IKPlan = {
+  arms: Partial<Record<Side, {target: number[][]; solution?: ArmView; reason?: string}>>;
+  error?: string;
+  collision?: boolean;
+};
+
 export type RobotStatus = {
+  ik?: IKFeedback;
   status?: string;
   arms?: Record<string, {position?: number[]}>;
   recovery?: {phase?: string};
+  session_closed?: boolean;
+  hardware?: {
+    config_mismatch?: boolean;
+    state: string;
+    motors: Record<string, string>;
+    backend: string;
+    control_claimed: boolean;
+    fault?: string;
+    can: Record<string, {channel: string; state: string}>;
+  };
 };
 
 type CameraStatus = {
@@ -38,6 +67,7 @@ export type Task = {
 
 export type HomePlan = {
   plan_id: string;
+  collision_checked?: boolean;
   open_grippers?: boolean;
   active_sides?: string[];
   operation_seconds_estimate?: number;
@@ -80,6 +110,7 @@ export type ServerState = {
 };
 
 export type EventData = {
+  ik?: IKPlan;
   attempt?: string;
   turn_number?: number;
   started_at?: number;

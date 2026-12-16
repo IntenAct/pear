@@ -17,6 +17,7 @@ type DialogProps = {
 
 /** Confirmation of disabling the motors, or of a Home move that the service has planned or is about to plan. */
 export function ConfirmationDialog({kind, state, command, homeOpen, homeSide, onHomeSide, onClose}: DialogProps) {
+  const persistent = state?.profile.persistent_hardware;
   const plan = state?.home_plan;
   if (!kind && !plan) return null;
 
@@ -26,7 +27,7 @@ export function ConfirmationDialog({kind, state, command, homeOpen, homeSide, on
   }
 
   function title(): string {
-    if (kind === 'disable') return 'Release motor power?';
+    if (kind === 'disable') return persistent ? 'Release station control?' : 'Release motor power?';
     if (plan) return plan.open_grippers === false ? 'Confirm direct Home (keep grippers)' : 'Confirm direct Home';
     return homeOpen ? 'Return to home' : 'Return arms to home';
   }
@@ -35,7 +36,11 @@ export function ConfirmationDialog({kind, state, command, homeOpen, homeSide, on
     if (kind === 'disable') {
       return (
         <>
-          <p>Support the arms and any held objects before releasing motor power. This ends the current task.</p>
+          <p>
+            {persistent
+              ? 'This ends the task. The hardware service stays connected and motors may remain powered.'
+              : 'Support the arms and any held objects before releasing motor power. This ends the current task.'}
+          </p>
           <button
             className="button danger wide"
             onClick={() => {
@@ -43,7 +48,7 @@ export function ConfirmationDialog({kind, state, command, homeOpen, homeSide, on
               void command('disable', {confirm: true});
             }}
           >
-            Disable Motors
+            {persistent ? 'Release control' : 'Disable Motors'}
           </button>
         </>
       );
@@ -96,8 +101,9 @@ function HomePlanBody({plan, command}: {plan: HomePlan; command: Command}) {
             {sides}Open grippers, then return directly · about {seconds} seconds including opening and settling.
           </p>
           <p>
-            Clear the workspace and put down carried objects. Collision checks are disabled. Selected grippers open
-            first and release held objects before the arms move.
+            Clear the workspace and put down carried objects.{' '}
+            {plan.collision_checked ? 'The model only checks configured obstacles.' : 'Collision checks are disabled.'}{' '}
+            Selected grippers open first and release held objects before the arms move.
           </p>
         </>
       )}

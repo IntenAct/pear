@@ -113,16 +113,20 @@ class YAMKinematics(BaseKinematics):
         gripper_indices = list(LAYOUT.gripper_indices)
         goal[gripper_indices] = np.clip(goal[gripper_indices], 0, 1)
         failures = []
+        arm_errors = {}
 
         for arm, delta in arm_deltas.items():
             arm_start = LAYOUT.arms.index(arm) * LAYOUT.coordinate_count
             try:
                 goal[arm_start : arm_start + LAYOUT.joint_count] = self._solve_arm(joint_positions, delta)
-            except UnreachablePoseError:
+            except UnreachablePoseError as error:
+                arm_errors[arm] = str(error)
                 # every arm is tried, so that the report names all of them, not just the first
                 failures.append((arm, delta, self._reachable_fraction_of(joint_positions, delta)))
         if failures:
-            raise UnreachablePoseError(self.unreachable_message(failures))
+            rejection = UnreachablePoseError(self.unreachable_message(failures, arm_errors=arm_errors))
+            rejection.arm_errors = arm_errors
+            raise rejection
 
         # the idle arm keeps its measured joints, which may rest just past a limit
         limits = self.robot_config.joint_limits()
@@ -198,7 +202,9 @@ class YAMKinematics(BaseKinematics):
         return np.r_[arm_positions[:joint_count], finger_positions]
 
     @classmethod
-    def unreachable_message(cls, failures: list[tuple[str, CartesianDelta, float]]) -> str:
+    def unreachable_message(
+        cls, failures: list[tuple[str, CartesianDelta, float]], *, arm_errors: dict[str, str] | None = None
+    ) -> str:
         """Returns the report of each unreachable arm: the largest fraction of its own increment that it solves."""
         parts = []
 

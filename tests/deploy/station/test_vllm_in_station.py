@@ -84,6 +84,29 @@ def service(ports):
                 self.end_headers()
                 self.wfile.write(body)
                 return
+            if mode == "completion":
+                body = json.dumps(
+                    {
+                        "id": "test",
+                        "object": "chat.completion",
+                        "created": 1,
+                        "model": "vllm",
+                        "choices": [
+                            {
+                                "index": 0,
+                                "message": {"role": "assistant", "reasoning_content": "thinking", "content": "answer"},
+                                "finish_reason": "stop",
+                            }
+                        ],
+                        "usage": {"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+                    }
+                ).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Transfer-Encoding", "chunked")  # the stream's end is its last chunk, not a closed socket
@@ -220,6 +243,34 @@ def test_three_turns_keep_the_history_the_thinking_the_image_uuids_and_the_usage
     assert [d for k, d in events if k == "performance"][-1]["output_tokens"] == 20
     client.close()
     assert not client.history
+
+
+def test_non_streaming_relay_receives_inline_history_and_returns_one_completion(service, inputs):
+    url, calls, modes = service
+    modes.extend(["completion", "completion"])
+    client = VLLMClient("system", timeout_s=TIMEOUT_S, base_url=url, model="vllm", stream=False)
+    events = []
+    try:
+        for i in range(2):
+            events.clear()
+            result = client.infer(
+                inputs(i), on_event=lambda k, d: events.append((k, d)), cancellation=threading.Event()
+            )
+            request = calls[i]
+            assert request["stream"] is False and "stream_options" not in request
+            images = SentRequest.images(request)
+            assert len(images) == 3 * (i + 1)
+            assert all(
+                "uuid" not in image and image["image_url"]["url"].startswith("data:image/jpeg;base64,")
+                for image in images
+            )
+            assert result.answer == "answer" and result.reasoning == "thinking"
+            assert [data["text"] for kind, data in events if kind == "answer_delta"] == ["answer"]
+            assert [data["final"] for kind, data in events if kind == "usage"] == [True]
+            assert result.usage["output"] == 20
+            assert [data["status"] for kind, data in events if kind == "performance"] == ["completed"]
+    finally:
+        client.close()
 
 
 def test_native_usage_updates_before_answer_and_final_totals_are_not_added(service, inputs):
@@ -583,6 +634,7 @@ def test_close_closes_the_connection_and_ends_the_event_loop(service, inputs):
         ({"base_url": "ftp://server/v1"}, "base_url must be HTTP"),
         ({"base_url": "http://name:word@server/v1"}, "without embedded credentials"),
         ({"model": ""}, "model must be the name"),
+        ({"stream": "false"}, "stream must be true or false"),
         ({"max_output_tokens": 0}, "max_output_tokens must be a whole number above 0"),
         ({"context_limit": 1.5}, "context_limit must be a whole number above 0"),
         ({"max_images": True}, "max_images must be a whole number above 0"),

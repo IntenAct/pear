@@ -19,7 +19,7 @@ logger = get_logger(__name__, default_level="INFO")
 
 class GUIServer:
     """The page's service in this process: the run directory's owner lock, the console, and the web server on this
-    machine's loopback address until a stop signal finds the motors off."""
+    machine's loopback address until the console can release the robot."""
 
     SHUTDOWN_TIMEOUT_S = 2  # for the open connections to end once the service stops
     OWNER_LOCK_NAME = "owner.lock"  # in the run directory: held by the one service that runs in it
@@ -32,7 +32,7 @@ class GUIServer:
         self.on_listening = on_listening  # takes the login URL once the service accepts connections
 
     def run(self) -> None:
-        """Serves until a stop signal arrives with the motors off."""
+        """Serves until the console accepts a stop signal."""
         run_dir = self.service_config.run_dir
         run_dir.mkdir(parents=True, exist_ok=True)
         owner_lock = self.take_owner_lock()
@@ -51,8 +51,7 @@ class GUIServer:
             raise SystemExit("A GUI owner is already running; reuse it.") from None
 
     async def serve(self, console: Console, token: str, identity: ServiceIdentity) -> None:
-        """Serves the console on the port, as the service of ``identity``, until a stop signal finds the motors off,
-        then closes it."""
+        """Serves the console on the port as the service of ``identity``, then closes it."""
         app = ServerApp(console, token, identity).build()
         runner = web.AppRunner(app, shutdown_timeout=self.SHUTDOWN_TIMEOUT_S)
         await runner.setup()
@@ -64,7 +63,7 @@ class GUIServer:
             loop.add_signal_handler(signal_number, exit_requests.put_nowait, signal_number)
         # the log never holds the token: the login URL goes to on_listening alone
         listening_url = f"{self.service_config.base_url}/"
-        logger.info("%s Control listening on %s; motors disabled", console.robot.TITLE, listening_url)
+        logger.info("%s Control listening on %s", console.robot.TITLE, listening_url)
         self.on_listening(self.service_config.login_url(token))
 
         try:
@@ -76,9 +75,9 @@ class GUIServer:
             await runner.cleanup()
 
     def stop_for_exit(self, console: Console) -> bool:
-        """Stops the robot for an exit; returns whether its motors are off, else asks the operator to disable them."""
+        """Stop motion. A separate hardware service lets the console release control on close."""
         console.stop(reason="Service exit requested")
-        if console.robot_status() != RobotStatus.OFF:
+        if not console.robot.PERSISTENT_HARDWARE and console.robot_status() != RobotStatus.OFF:
             console.error = "Exit deferred. Disable Motors in the browser before shutdown."
             return False
 

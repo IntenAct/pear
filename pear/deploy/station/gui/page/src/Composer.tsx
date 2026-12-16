@@ -116,7 +116,11 @@ export function Composer(props: ComposerProps) {
   function statusPhrase() {
     if (busy) return task ? 'Running' : state?.phase;
     if (task) return 'Paused · New task to start another';
-    return enabled ? 'Continuous execution' : 'Enable motors to begin';
+    return enabled
+      ? 'Continuous execution'
+      : state?.profile.persistent_hardware
+        ? 'Acquire control to begin'
+        : 'Enable motors to begin';
   }
 
   // The tag panel closes once focus leaves it; the tag editor adds the typed text on that same blur.

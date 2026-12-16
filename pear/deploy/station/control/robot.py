@@ -64,6 +64,8 @@ class BaseRobot(Execution):
     CAMERAS: tuple[Camera, ...]  # its cameras, in the order the page shows them
     ACTION_FORMATS: dict[str, ActionFormat]  # its action formats by name, the default first
     HOME_ARM_CHOICES: tuple[str, ...] = ()  # the arms Home may return, the default first; empty: no choice
+    is_simulated = False  # the GUI marks synthetic cameras, joints and task records
+    PERSISTENT_HARDWARE = False  # close releases a session while an independent hardware service stays up
     HOME_CAN_KEEP_GRIPPERS = False  # whether Home may leave the grippers as they are
     JOINT_NAMES: tuple[str, ...] = ()  # one arm's joints as the page names them; empty: the page shows no joints
 
@@ -100,6 +102,7 @@ class BaseRobot(Execution):
         self._control_loop: JointControlLoop | None = None  # None while closed: making a robot opens no device
         self.session_id: str | None = None  # the identity of the open session; None while closed
         self.kinematics: BaseKinematics | None = None  # of the open session; None while closed and in joint mode
+        self.last_ik: dict[str, Any] | None = None  # optional display data for this action
         self.last_error_diagnostics: dict[str, Any] | None = None  # what the last failed action's error recorded
         self._execution_lock = threading.Lock()  # held by the one action or recovery that runs
         self._lifecycle_lock = threading.RLock()  # held while the session opens, closes or is read as a whole
@@ -176,6 +179,7 @@ class BaseRobot(Execution):
     def profile(cls) -> dict[str, Any]:
         """Returns what the page lays the robot out with."""
         return {
+            **({"persistent_hardware": True} if cls.PERSISTENT_HARDWARE else {}),
             "name": cls.NAME,
             "title": cls.TITLE,
             "subtitle": cls.SUBTITLE,
@@ -323,6 +327,7 @@ class BaseRobot(Execution):
         with self.action_guard(cancellation) as guard:
             control_loop = guard.control_loop
             deadline = None if timeout_s is None else time.monotonic() + timeout_s
+            self.last_ik = None
             self.last_error_diagnostics = None
             parsed_action = None
 

@@ -36,6 +36,11 @@ export function ControlPanel({
   onError,
 }: ControlPanelProps) {
   const enabled = state?.robot.status !== 'OFF' && !!state;
+  const persistent = state?.profile.persistent_hardware;
+  const hardware = state?.robot.hardware;
+  const sessionClosed = persistent && state?.robot.session_closed;
+  const unavailable =
+    persistent && (!hardware || hardware.config_mismatch || hardware.control_claimed || hardware.state === 'LINK_LOST');
   const ready = state?.robot.status === 'READY';
   const fault = state?.robot.status === 'FAULT';
   const busy = !!state?.busy;
@@ -47,11 +52,19 @@ export function ControlPanel({
 
   function statusMessage(): string {
     if (!connected) return 'Connection lost. Actual robot state is unknown.';
+    if (sessionClosed)
+      return 'Control connection lost. Release control, then acquire control again. Check motor state.';
     if (recovering) {
       return `${state?.robot.recovery?.phase || 'Checking hardware'}. Recovering the hold at the current pose. Your task stays paused.`;
     }
+    if (fault && state?.error?.includes('Control recovery failed:')) return state.error;
+    if (persistent && !hardware) return 'Hardware service unavailable. Motor state unknown.';
+    if (persistent && hardware?.config_mismatch)
+      return 'Hardware service configuration mismatch. Check station settings before acquiring control.';
+    if (persistent && hardware?.fault) return hardware.fault;
+    if (persistent && !enabled && hardware?.control_claimed && !busy) return 'Another client has control.';
+    if (persistent && !enabled) return 'No local control. The hardware service may still hold the arms.';
     if (fault) {
-      if (state?.error?.includes('Control recovery failed:')) return state.error;
       return 'Recover control checks hardware and gradually resets the hold to the current pose. The task stays paused; gripper targets stay unchanged.';
     }
     if (stopped) return 'Stop is latched. Reset before continuing.';
@@ -76,10 +89,10 @@ export function ControlPanel({
         <button
           className="button primary wide"
           onClick={() => command('enable')}
-          disabled={!mine || busy || !connected || !camerasReady}
+          disabled={!mine || busy || !connected || !camerasReady || unavailable}
         >
           <Power size={16} />
-          {state?.phase === 'Enabling' ? 'Enabling…' : 'Enable Motors'}
+          {state?.phase === 'Enabling' ? 'Enabling…' : persistent ? 'Acquire control and enable' : 'Enable Motors'}
         </button>
       );
     }
@@ -102,9 +115,27 @@ export function ControlPanel({
           <span className="status-label">ROBOT STATUS</span>
           <div>
             <span className={`status-light ${busy ? 'pulsing' : ''}`} />
-            <strong>{connected ? state?.phase || 'Connecting' : 'Unknown'}</strong>
+            <strong>
+              {connected
+                ? persistent && state?.phase === 'Disabled'
+                  ? 'Control released'
+                  : state?.phase || 'Connecting'
+                : 'Unknown'}
+            </strong>
           </div>
           <p>{statusMessage()}</p>
+          {connected && persistent && hardware && (
+            <>
+              <p>
+                {hardware.backend} · {hardware.state}
+              </p>
+              {Object.entries(hardware.can).map(([side, link]) => (
+                <p key={side}>
+                  {side} · {link.channel} {link.state} · motors {hardware.motors[side]}
+                </p>
+              ))}
+            </>
+          )}
         </div>
         {!mine && connected && (
           <div className="readonly">
@@ -113,7 +144,7 @@ export function ControlPanel({
             <button onClick={onReconnect}>Take control</button>
           </div>
         )}
-        {fault && (
+        {fault && !sessionClosed && (
           <button
             className="button primary wide"
             onClick={() => command('recover_control')}
@@ -141,7 +172,7 @@ export function ControlPanel({
         )}
         <button className="button subtle wide" onClick={onDisable} disabled={!mine || !enabled || !!pending}>
           <Power size={14} />
-          Disable Motors
+          {persistent ? 'Release control' : 'Disable Motors'}
         </button>
         <button
           className="button subtle wide"
