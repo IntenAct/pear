@@ -1,16 +1,56 @@
-.history-list button {
-  width: 100%;
-  justify-content: flex-start;
-  border: 0;
+.history-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
   border-bottom: 1px solid var(--border);
+}
+.history-open,
+.history-delete {
+  border: 0;
   background: var(--surface);
-  padding: 18px 5px;
-  text-align: left;
   color: var(--text-muted-warm);
 }
-.history-list button > div {
+.history-open {
+  padding: 18px 5px;
+  text-align: left;
+}
+.history-open > div {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+.history-delete {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+.history-delete:hover:not(:disabled),
+.history-delete[aria-expanded='true'] {
+  background: var(--failed-bg);
+  color: var(--failed-text);
+}
+.history-confirm {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+  background: var(--stop-bg);
+  border-radius: 8px;
+}
+.history-confirm p {
+  flex: 1 1 230px;
+  margin: 0;
+  color: var(--failed-text);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.history-confirm .danger:hover:not(:disabled) {
+  background: var(--failed-text);
 }
 .history-list strong {
   display: block;

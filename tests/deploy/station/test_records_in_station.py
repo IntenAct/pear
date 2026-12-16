@@ -9,6 +9,7 @@ import time
 import uuid
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -561,6 +562,42 @@ def test_history_reads_recorded_tasks(robot_name, console, page_app):
         json.dumps(history, indent=1) + "\n",
         ConfigFiles.STORED_TEXTS_UPDATE_VARIABLE,
     )
+
+
+@pytest.mark.parametrize("robot_name", ["yam"])
+def test_history_delete_only_removes_an_idle_saved_task(console, page_app):
+    directory = AnnotationHistory.make_task(console.root, TASK_ID, FIRST_CREATED)
+    other = AnnotationHistory.make_task(console.root, uuid4().hex, FIRST_CREATED + 1)
+    media = directory / "recordings" / "001" / "camera.mp4"
+    media.parent.mkdir(parents=True)
+    media.write_bytes(b"recording")
+    Annotations.update(TaskFiles(directory), tags=["old"])
+
+    async def scenario():
+        async with TestClient(TestServer(page_app)) as client:
+            url = f"/api/history/{TASK_ID}"
+            assert (await client.delete(url)).status == 401
+            await client.post("/api/auth", json={"token": PageService.TOKEN})
+            assert (await client.delete("/api/history/invalid")).status == 404
+            console.task_run.task = json.loads((directory / "task.json").read_text())
+            assert (await client.delete(url)).status == 409
+            console.task_run.task = None
+            job = (TASK_ID, "001")
+            console.recordings.render_jobs[job] = SimpleNamespace(thread=threading.current_thread())
+            try:
+                assert (await client.delete(url)).status == 409
+            finally:
+                del console.recordings.render_jobs[job]
+            assert media.is_file()
+            assert (await client.delete(url)).status == 200
+            assert not directory.exists()
+            assert list(console.root.iterdir()) == [other]
+            assert (await client.delete(url)).status == 404
+            assert (await client.get(f"{url}/events")).status == 404
+            assert await (await client.get("/api/tags")).json() == []
+            assert [row["id"] for row in await (await client.get("/api/history")).json()] == [other.name]
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("robot_name", ["yam"])

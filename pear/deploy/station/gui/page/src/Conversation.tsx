@@ -130,7 +130,7 @@ export function Conversation(props: ConversationProps) {
       )}
       <div className="conversation-scroll" ref={scroll} onScroll={trackScroll}>
         {isHistory && !history.opened ? (
-          <HistoryList history={history} />
+          <HistoryList history={history} currentId={task?.id} />
         ) : !activeTask ? (
           <EmptyState />
         ) : (

@@ -1,5 +1,7 @@
+import json
 import re
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from playwright.sync_api import BrowserContext, Page, expect
@@ -129,6 +131,17 @@ def test_full_browser_task_pause_clear_home_stop_and_history_flow(
     expect(page.locator(".history-list button").first).to_be_visible()
     page.locator(".history-list button").first.click()
     expect(page.locator(".user-bubble")).to_have_text("Lift both arms slightly, then return. Repeat until I pause.")
+    page.locator(".details-toggle").first.click()
+    frames = page.locator(".turn-frames").first
+    expect(frames.locator("img")).to_have_count(CAMERA_COUNT)
+    frames.scroll_into_view_if_needed()
+    Waiting.until(
+        lambda: frames.evaluate("""row => row.scrollWidth <= row.clientWidth && [...row.querySelectorAll('img')].every(
+            img => img.width > 0 && Math.abs(img.width - img.height * img.naturalWidth / img.naturalHeight) <= 1
+        )"""),
+        EXPECT_TIMEOUT_S,
+        POLL_S,
+    )
     # a past task's downloads and its tags stand in its heading; the tags edit in a panel that closes as the focus
     # leaves it
     expect(page.get_by_role("link", name="Export", exact=True)).to_have_attribute("href", re.compile(r"/export$"))
@@ -169,3 +182,42 @@ def test_small_laptop_camera_enlargement_and_disconnected_controls(
     context.set_offline(False)
     expect(page.get_by_text("Connected", exact=True)).to_be_visible(timeout=CONNECTION_TIMEOUT_MS)
     expect(page.locator(".status-card strong")).to_have_text("Disabled")
+
+
+def test_delete_history_task_requires_confirmation_and_refreshes_filters(page: Page, browser_station, tmp_path: Path):
+    directory = browser_station.run_dir / "tasks" / uuid4().hex
+    directory.mkdir()
+    task = {"id": directory.name, "instruction": "Delete this saved task", "created": 1700000000, "model": "demo"}
+    (directory / "task.json").write_text(json.dumps(task))
+    (directory / "annotations.json").write_text(json.dumps({"tags": ["delete-test"]}))
+
+    history = page.get_by_role("button", name="History", exact=True)
+    history.click()
+    tag = page.locator(".history-filter-tags button", has_text="delete-test")
+    tag.click()
+    delete = page.get_by_role("button", name="Delete task: Delete this saved task")
+    delete.click()
+    confirm = page.get_by_role("button", name="Delete permanently")
+    expect(confirm).to_be_visible()
+    page.screenshot(path=tmp_path / "history-delete.png")
+    page.get_by_role("button", name="Cancel", exact=True).click()
+    expect(confirm).to_have_count(0)
+    assert directory.exists()
+    page.route(
+        f"**/api/history/{directory.name}",
+        lambda route: route.fulfill(status=409, json={"error": "Recordings are still processing."}),
+        times=1,
+    )
+    delete.click()
+    confirm.click()
+    expect(page.get_by_role("alert")).to_contain_text("Recordings are still processing.")
+    assert directory.exists()
+    page.get_by_role("button", name="Dismiss error").click()
+    delete.click()
+    confirm.click()
+    expect(delete).to_have_count(0)
+    expect(tag).to_have_count(0)
+    assert not directory.exists()
+    with page.expect_response(lambda response: response.url.endswith("/api/history")) as refreshed:
+        history.click()
+    assert all(row["id"] != directory.name for row in refreshed.value.json())
