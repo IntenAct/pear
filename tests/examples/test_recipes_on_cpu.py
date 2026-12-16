@@ -232,6 +232,7 @@ def test_on_gb300_the_engine_runs_trt_llm_attention_and_leaves_the_megakernels_t
 
     assert engine.attention_config.use_trtllm_attention
     assert engine.gpu_memory_utilization < 1
+    assert engine.kv_cache_dtype == "auto"  # the model's bf16, unless an override names an FP8 cache
 
 
 def test_on_the_rtx_pro_6000_the_engine_takes_gb300s_window_on_the_models_kv_cache_without_trt_llm_attention():

@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 from pear.models.kernels import DeployKernels
 from pear.models.qwen3_5.deploy.blackwell.gpu_backend import (
     BlackwellBf16DeployGpuBackend,
-    BlackwellNvfp4DeployGpuBackend,
+    BlackwellNvfp4Bf16KvDeployGpuBackend,
+    BlackwellNvfp4Fp8KvDeployGpuBackend,
 )
 from pear.models.qwen3_5.deploy.gpu_backend import DeployGpuBackend
 from pear.models.qwen3_5.deploy.memory_plan import MemoryPlan
@@ -29,7 +30,8 @@ class Qwen3_5DeployKernels(DeployKernels):
 
     # the backends, in priority order
     GPU_BACKENDS = (
-        BlackwellNvfp4DeployGpuBackend,
+        BlackwellNvfp4Bf16KvDeployGpuBackend,
+        BlackwellNvfp4Fp8KvDeployGpuBackend,
         BlackwellBf16DeployGpuBackend,
         Rtx5090Nvfp4Fp8KvDeployGpuBackend,
         RtxPro6000Nvfp4Bf16KvDeployGpuBackend,
