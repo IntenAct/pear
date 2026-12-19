@@ -120,19 +120,24 @@ class YAMKinematics(BaseKinematics):
             try:
                 goal[arm_start : arm_start + LAYOUT.joint_count] = self._solve_arm(joint_positions, delta)
             except UnreachablePoseError as error:
-                arm_errors[arm] = str(error)
+                arm_errors[arm] = error
                 # every arm is tried, so that the report names all of them, not just the first
                 failures.append((arm, delta, self._reachable_fraction_of(joint_positions, delta)))
         if failures:
-            rejection = UnreachablePoseError(self.unreachable_message(failures, arm_errors=arm_errors))
-            rejection.arm_errors = arm_errors
-            raise rejection
+            raise self._unreachable_error(failures, arm_errors)
 
         # the idle arm keeps its measured joints, which may rest just past a limit
         limits = self.robot_config.joint_limits()
         limits.check_positions(goal, LAYOUT, limits.feedback_tolerance)
 
         return goal
+
+    def _unreachable_error(self, failures, errors) -> UnreachablePoseError:
+        """Keep per-arm solver details until the robot has built its rejection."""
+        reasons = {arm: str(error) for arm, error in errors.items()}
+        rejection = UnreachablePoseError(self.unreachable_message(failures, arm_errors=reasons))
+        rejection.arm_errors = reasons
+        return rejection
 
     def _solve_arm(self, joint_positions: np.ndarray, delta: CartesianDelta) -> np.ndarray:
         """Returns the joints of one arm that reach its increment from the unrounded measured pose, solved once."""

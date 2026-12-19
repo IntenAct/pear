@@ -8,13 +8,14 @@ from pear.deploy.station.control.motion.kinematics import UnreachablePoseError
 from pear.deploy.station.control.robots.piper.commands.accuracy_check import PiperAccuracyCheck
 from pear.deploy.station.control.robots.piper.formats import BIMANUAL_POSE
 from pear.deploy.station.control.robots.piper.layout import LAYOUT
-from pear.deploy.station.control.robots.piper.motion.actions import CartesianDelta
+from pear.deploy.station.control.robots.piper.motion.actions import BimanualDelta, CartesianDelta
 from pear.deploy.station.control.robots.piper.motion.collision import CollisionChecker, CollisionError
 from pear.deploy.station.control.robots.piper.motion.kinematics import PiperKinematics
 from pear.deploy.station.control.robots.piper.motion.planning import PiperPlanning
 from pear.deploy.station.control.robots.piper.robot import PiperRobot
 from pear.deploy.station.control.robots.yam.formats import BIMANUAL_POSE as ORIGINAL
 from piper_rigs import HOME, simulation
+from stand_in_clients import DemonstrationActions
 
 
 @pytest.fixture(scope="module")
@@ -147,6 +148,42 @@ def test_tilt_solution_is_rejected_if_path_hits_an_obstacle(kinematics):
     with pytest.raises(UnreachablePoseError, match="obstacle0") as exc:
         PiperPlanning.checked_action(cfg, PiperKinematics(cfg), observation, action)
     assert exc.value.collision
+
+
+def test_high_approach_from_home_and_checked_ik_retry(kinematics):
+    cfg = kinematics.robot_config
+    observation = {"joint_positions": HOME, "control_snapshot": {"arms": LAYOUT.arms, "targets": LAYOUT.split(HOME)}}
+    # Recorded first approach to the orange. Turning straight down at hover height hits J5.
+    with pytest.raises(UnreachablePoseError, match="J5 upper limit") as exc:
+        PiperPlanning.checked_action(cfg, kinematics, observation, delta("right", [12, 14, 5], [1.66, 0, 0]))
+    suggested = BimanualDelta.model_validate(exc.value.suggested_action)
+    assert suggested.right_arm.pitch < 0 and 1 < suggested.right_arm.roll < 1.66
+    for action in (suggested, delta("right", [12, 14, 5], [0.87, 0, 0])):
+        plan = PiperPlanning.checked_action(cfg, kinematics, observation, action)
+        assert plan.gripper_request is None
+        shift = kinematics.pose("right", plan.move.goal[7:]) - kinematics.pose("right", HOME[7:])
+        np.testing.assert_allclose(shift[:3, 3], [0.12, 0.14, 0.05], atol=cfg.geometry.position_residual_m)
+
+
+def test_ik_retry_checks_both_arms_together_and_omits_blocked_paths(kinematics):
+    cfg = kinematics.robot_config
+    observation = {"joint_positions": HOME, "control_snapshot": {"arms": LAYOUT.arms, "targets": LAYOUT.split(HOME)}}
+    parts = DemonstrationActions.bimanual_pose(10)
+    for arm in LAYOUT.arms:
+        parts[arm + "_arm"].update(x=10, roll=1)
+    action = BimanualDelta.model_validate(parts)
+    with pytest.raises(UnreachablePoseError) as failure:
+        PiperPlanning.checked_action(cfg, kinematics, observation, action)
+    suggestion = BimanualDelta.model_validate(failure.value.suggested_action)
+    assert suggestion.left_arm.roll < 1 and suggestion.right_arm.roll < 1
+    PiperPlanning.checked_action(cfg, kinematics, observation, suggestion)
+
+    # Only the left path is blocked. Neither tilt nor the shorter IK sample may be offered.
+    obstacle = [0.298, 0.30, 0.326, 0.012, 0.012, 0.012]
+    blocked = replace(cfg, geometry=replace(cfg.geometry, obstacles=[obstacle]))
+    with pytest.raises(UnreachablePoseError, match="J5 upper limit") as failure:
+        PiperPlanning.checked_action(blocked, PiperKinematics(blocked), observation, action)
+    assert not getattr(failure.value, "suggested_action", None)
 
 
 def test_fraction_search_finds_a_second_reachable_interval():

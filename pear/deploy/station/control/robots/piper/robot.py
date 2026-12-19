@@ -168,6 +168,8 @@ class PiperRobot(BaseRobot):
             kinematics=self.kinematics,
             gripper_outcomes=gripper_report["outcomes"] if gripper_report else None,
         )
+        if status == MotionStatus.REJECTED and getattr(error, "suggested_action", None):
+            return replace(result, suggested_action=error.suggested_action)
         if status == MotionStatus.COMPLETED and action is not None and self.last_ik:
             adjustments = {
                 arm + "_arm": view["adjustment"] for arm, view in self.last_ik["arms"].items() if "adjustment" in view

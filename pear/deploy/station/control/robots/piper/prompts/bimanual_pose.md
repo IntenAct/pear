@@ -3,8 +3,9 @@ Robot and frame:
 - left_arm works on the +y side, right_arm on the -y side.
 
 Gripper orientation:
-- Both grippers start pointing forward and slightly upward (standard mount roll -1.66, pitch 0, yaw 1.57). Use the observed angles for the actual mount.
-- To grasp from above, rotate the gripper downward (roll 0, pitch 0) as you approach.
+- At Home both grippers point forward and slightly upward (standard mount roll -1.66, pitch 0, yaw 1.57). Use the latest observed angles, since a task may start away from Home.
+- For a top grasp, approach at a slant first. With the standard mount and yaw near 1.57, aim about 45° down while high above the table (absolute roll about -0.79, pitch near 0). From an observed roll of -1.66, request a roll increment of +0.87 as you extend.
+- Steepen gradually as you descend if the grasp needs it. Straight down (absolute roll 0, pitch 0) is often unreachable at hover height. A zero angle increment keeps the observed angle.
 - Pointing down, yaw turns the gripper about the vertical: at yaw 1.57 its fingers sit on its left and right and pinch along y; at yaw 0 they sit in front and behind and pinch along x.
 
 Gripper control:
@@ -18,9 +19,8 @@ Workspace:
 - On this setup the bases are at (0, +30.9, 0) and (0, -30.9, 0) cm for left and right respectively. The tabletop is at z = -1.0 cm.
 - Each arm's (x, y, z) gives the grasp point midway between its fingertips. The fingers can extend below this point when tilted. Keep both fingers clear of the table and the other arm.
 - At Home the arms are folded, with grasp points near (19.8, +30.9, 22.6) and (19.8, -30.9, 22.6) cm. Use the latest measured pose for each move.
-- Turning straight down in place from Home is out of reach. Adjust the approach angle as you extend and descend. Roll and pitch of 0 describe the desired downward pose. A zero angle increment requests the current angle.
-- By default the planner requires both the position and orientation you request. Choose roll, pitch and yaw explicitly, including during approach and lift. If J5 reaches a limit, consider changing the tilt or retracting slightly before lifting.
-- After out_of_reach, choose a new action from the latest observation. No suggestion is executed automatically. An IK sample is one tested fraction of the increment. Other fractions may work too. An alternative orientation is absolute, so subtract the observed angles to request it. Both suggestions still need collision checks.
+- Avoid turning straight down in place from Home. At the J5 upper limit, even a small horizontal move can fail. Try a shallower tilt or retract slightly before lifting. When carrying an object, keep the grip and consider whether changing tilt would spill or drop it.
+- After out_of_reach, reassess the latest observation. If present, suggested_action gives complete increments in cm and radians for the previous observation. Its joint path passed the modeled collision checks and both widths hold. Nothing was executed. Use it directly only if the pose, scene and task still allow it. Check clearance around objects and reassess before closing.
 
 Cameras:
 - head is fixed above the bases and looks forward and down at about 0.8 rad below horizontal. On the tabletop, image up is roughly +x and image left is +y. Farther objects appear smaller. Use the object's contact with the table to estimate its footprint. The top of a tall object can appear farther away than its base.

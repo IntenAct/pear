@@ -6,6 +6,7 @@ from uuid import uuid4
 import numpy as np
 import pytest
 
+from pear.deploy.station.agent_loop.action_parser import ActionParser
 from pear.deploy.station.agent_loop.agent_loop import StationAgentLoop
 from pear.deploy.station.control.motion.homing import HomeFailed
 from pear.deploy.station.control.robot import ActionMode
@@ -65,6 +66,7 @@ def test_station_loop_from_zero_atomic_rejection_then_measured_lift_and_return(t
             assert state["left_arm"]["roll"] == -1.66
             assert state["right_gripper"] == {"width": 10.0}
             assert "out_of_reach" in second.text and "Nothing moved" in second.text
+            assert "suggested_action" in second.text and "Partial move" in second.text
             assert json.loads(third.text.splitlines()[0])["left_arm"]["z"] == 27.6
             assert "out_of_reach" not in third.text
         np.testing.assert_allclose(robot.observe()["joint_positions"], HOME, atol=1e-9)
@@ -85,6 +87,18 @@ def test_strict_ik_suggests_an_alternative_without_moving_either_arm_or_gripper(
         message = BIMANUAL_POSE.result_feedback(result, is_dispatched=True)
         assert "out_of_reach" in message and "J5 upper limit" in message
         assert "Same XYZ alternative" in message and "not executed" in message
+        feedback, _ = json.JSONDecoder().raw_decode(message)
+        suggestion = feedback["suggested_action"]
+        assert not feedback["moved"] and suggestion == result.to_record()["suggested_action"]
+        assert suggestion["left_arm"] == action["left_arm"]
+        assert suggestion["left_gripper"] == suggestion["right_gripper"] == {"width": 0}
+        assert suggestion["right_arm"]["x"] == suggestion["right_arm"]["z"] == 10
+        # The observed roll is -1.66. The model needs the positive increment, not the absolute tilt.
+        assert 0.9 < suggestion["right_arm"]["roll"] < 1
+        retry = ActionParser.parse(f"```json\n{json.dumps(suggestion)}\n```", BIMANUAL_POSE)
+        completed = robot.execute(retry)
+        assert completed.status == "completed" and completed.gripper_outcomes == {}
+        assert "suggested_action" not in completed.to_record()
 
 
 def test_tilt_feedback_distinguishes_planned_and_measured_orientation():
@@ -159,7 +173,8 @@ def test_collision_does_not_publish_a_solution_or_leave_a_stale_goal():
     with simulated_station(obstacle) as (settings, reader), PiperRobot(settings) as robot:
         writes = reader.call("get_status")["writes"]
         lift = CartesianDelta(side="left", delta_position_cm=[0, 0, 5], delta_rpy_rad=[0, 0, 0])
-        assert robot.execute(lift).status == "rejected"
+        result = robot.execute(lift)
+        assert result.status == "rejected" and result.suggested_action is None
         assert robot.last_ik["collision"] and "obstacle0" in robot.last_ik["error"]
         assert set(robot.last_ik["arms"]["left"]) == {"target"}
         assert reader.call("get_status")["writes"] == writes

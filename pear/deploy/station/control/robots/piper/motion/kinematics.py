@@ -12,6 +12,12 @@ from pear.deploy.station.control.robots.piper.motion.collision import URDF
 from pear.deploy.station.control.robots.yam.motion.kinematics import YAMKinematics
 
 
+class PiperIKFailure(UnreachablePoseError):
+    """Unverified per-arm alternatives, local to the planning process."""
+
+    candidates: list[dict[str, CartesianDelta]]
+
+
 class PiperKinematics(YAMKinematics):
     """Share bimanual rounding, reach feedback and frame conventions. Use only Pinocchio for the arm model."""
 
@@ -160,17 +166,15 @@ class PiperKinematics(YAMKinematics):
         reason = "No continuous solution"
         if limits:
             reason += ". Closest strict candidate reached " + ", ".join(limits)
+        rejection = UnreachablePoseError(reason)
         if allow_tilt:
             alternative = self._tilt_candidate(arm, q, position, rotation, attempts)
             if alternative is not None:
-                adjustment, _, x, angles = alternative
+                adjustment, _, x, increments = alternative
                 if geometry.max_tilt_adjustment_rad > 0 and adjustment <= geometry.max_tilt_adjustment_rad:
                     return x
-                reason += (
-                    f". Same XYZ alternative (absolute rad, not executed) roll {angles[0]:+.3f},"
-                    f" pitch {angles[1]:+.3f}, yaw {angles[2]:+.3f}"
-                )
-        raise UnreachablePoseError(reason)
+                rejection.tilt_delta = (increments.round(4) + 0.0).tolist()
+        raise rejection
 
     def _tilt_candidate(self, arm, q, position, rotation, attempts):
         """Find an alternative for feedback even when automatic tilt is disabled."""
@@ -201,15 +205,16 @@ class PiperKinematics(YAMKinematics):
             pose = self.pose(arm, x)
             angles = self.matrix_to_rpy(pose[:3, :3])
             diff = difference(angles, target)
+            increments = difference(angles, start)
             if (
                 np.linalg.norm(pose[:3, 3] - position) > geometry.position_residual_m
                 or abs(diff[2]) > geometry.rotation_residual_rad
-                or np.max(np.abs(difference(angles, start))) > geometry.max_rotation_rad
+                or np.max(np.abs(increments)) > geometry.max_rotation_rad
             ):
                 continue
             angle = self.rotation_distance(pose[:3, :3], rotation)
             adjustment = max(angle, np.linalg.norm(diff[:2]))
-            candidates.append((adjustment, np.linalg.norm(x - q), x, angles))
+            candidates.append((adjustment, np.linalg.norm(x - q), x, increments))
 
         return min(candidates, key=lambda item: item[:2], default=None)
 
@@ -228,17 +233,29 @@ class PiperKinematics(YAMKinematics):
         coarse = next((p for p in range(95, 0, -5) if reaches(p)), 0)
         return next((p for p in range(coarse + 4, coarse, -1) if reaches(p)), coarse) / 100
 
-    @classmethod
-    def unreachable_message(cls, failures, *, arm_errors=None):
-        parts = []
+    def _unreachable_error(self, failures, errors):
+        """Keep candidate increments numeric until the planner checks the complete action."""
+        reasons = {arm: str(error) for arm, error in errors.items()}
+        parts, tilts, samples = [], {}, {}
         for arm, delta, fraction in failures:
-            reason = (arm_errors or {}).get(arm, "No solution found")
+            parts.append(f"{arm}_arm: {reasons[arm]}.")
+            if (tilt := getattr(errors[arm], "tilt_delta", None)) is not None:
+                tilts[arm] = delta.model_copy(update={"delta_rpy_rad": tilt})
+                parts.append("Same XYZ alternative found.")
             if fraction:
-                values = [fraction * v for v in (*delta.delta_position_cm, *delta.delta_rpy_rad)]
-                suggestion = (
-                    f"IK sample {fraction:.0%} of the request (XYZ cm, RPY rad) {np.round(values, 4).tolist()}."
+                samples[arm] = delta.model_copy(
+                    update={
+                        "delta_position_cm": [round(fraction * v, 4) for v in delta.delta_position_cm],
+                        "delta_rpy_rad": [round(fraction * v, 4) for v in delta.delta_rpy_rad],
+                    }
                 )
-            else:
-                suggestion = "No nonzero IK sample found. Change the approach position or angle."
-            parts.append(f"{arm}_arm: the target is out of reach. {reason}. {suggestion}")
-        return " ".join(parts) + " IK suggestions have not been checked for collisions."
+                parts.append(f"IK sample {fraction:.0%}.")
+        rejection = PiperIKFailure(" ".join(parts) + " IK only, paths unchecked.")
+        rejection.arm_errors = reasons
+        # Every failed arm needs a replacement. Prefer keeping XYZ, then try the shorter samples.
+        rejection.candidates = []
+        if tilts.keys() | samples.keys() == reasons.keys():
+            rejection.candidates.append(samples | tilts)
+            if tilts.keys() & samples.keys():
+                rejection.candidates.append(tilts | samples)
+        return rejection

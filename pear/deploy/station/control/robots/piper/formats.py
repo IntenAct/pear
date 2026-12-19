@@ -12,6 +12,14 @@ from pear.deploy.station.control.robots.yam.formats import BimanualPoseFormat as
 class BimanualPoseFormat(OriginalFormat):
     @classmethod
     def execution_feedback(cls, result, *, is_dispatched):
+        if getattr(result, "suggested_action", None):
+            value = {
+                "status": result.status.value,
+                "moved": False,
+                "error": {"code": "out_of_reach", "message": "Nothing moved. " + result.error["message"]},
+                "suggested_action": result.suggested_action,
+            }
+            return json.dumps(value, allow_nan=False) + cls.NEXT_OBSERVATION
         if not getattr(result, "ik_adjustments", None):
             return super().execution_feedback(result, is_dispatched=is_dispatched)
         value = {
