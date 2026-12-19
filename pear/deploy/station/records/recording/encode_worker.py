@@ -50,11 +50,13 @@ class EncodeWorker:
         packets: multiprocessing.queues.Queue,
         messages: multiprocessing.queues.Queue,
         executable: str,
+        source_crf: int,
     ) -> None:
         self.directory = directory  # the segment's folder
         self.packets = packets  # from the sampler: camera frames with the robot's state, then the end
         self.messages = messages  # to the segment: what its manifest takes over
         self.executable = executable
+        self.source_crf = source_crf
 
         self.log: IO[str] | None = None
         self.children: list[subprocess.Popen] = []  # every FFmpeg process this worker started
@@ -73,9 +75,10 @@ class EncodeWorker:
         packets: multiprocessing.queues.Queue,
         messages: multiprocessing.queues.Queue,
         executable: str,
+        source_crf: int,
     ) -> None:
         """Runs the worker of one segment in the process that was spawned for it."""
-        cls(Path(directory), cameras, packets, messages, executable).run()
+        cls(Path(directory), cameras, packets, messages, executable, source_crf).run()
 
     def run(self) -> None:
         """Encodes the segment's packets up to its end, and reports every step to the segment."""
@@ -98,7 +101,7 @@ class EncodeWorker:
         for role, name in self.source_file_names.items():
             output_path = self.directory / TaskFiles.partial_name(name)
             self.source_encoders[role] = FFmpeg.raw_encoder(
-                self.executable, SOURCE_VIDEO_SIZE, output_path, self.log, self.SOURCE_CRF
+                self.executable, SOURCE_VIDEO_SIZE, output_path, self.log, self.source_crf
             )
             self.children.append(self.source_encoders[role])
 

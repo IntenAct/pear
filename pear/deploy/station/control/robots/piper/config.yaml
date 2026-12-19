@@ -1,6 +1,7 @@
 # Appliance defaults. Supply measured site values in a separate station file.
 robot_class: pear.deploy.station.control.robots.piper.robot.PiperRobot
 port: 18801
+compact_recordings: true
 robot:
   hardware_service:
     backend: socketcan

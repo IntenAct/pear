@@ -19,5 +19,6 @@ default_model: ???  # the model a task starts with, a key of models
 # and, where the robot has several, action_format
 models: ???
 
+compact_recordings: false  # compress camera videos more and render only motion highlights
 port: ???  # of the page's service, which listens on this machine alone: each robot's defaults give one
 run_dir: ???  # the service's log and token, and the tasks' records

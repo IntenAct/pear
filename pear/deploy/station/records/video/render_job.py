@@ -115,8 +115,13 @@ class RenderJob:
         """Draws the part's videos in chunks, and publishes each video once its chunks are joined."""
         styled_render.folder.mkdir(exist_ok=True)
         (styled_render.folder / TaskFiles.ENCODER_LOG_NAME).write_text("")
+        kinds = styled_render.kinds()
+        if not kinds:
+            # A compact recording with no motion needs only the manifest.
+            styled_render.publish({})
+            return
         motion_spans = TaskTimeline.load(self.files, styled_render.clips).motion_spans
-        plan = RenderPlan(styled_render.kinds(), styled_render.clips, motion_spans)
+        plan = RenderPlan(kinds, styled_render.clips, motion_spans)
         messages = WorkerProcess.CONTEXT.Queue()
 
         try:
@@ -253,8 +258,8 @@ class RenderedRecordings(Recordings):
     """The recording segments of the running service together with the renders of their styled videos: a segment's
     as soon as it is saved, and the segments of a task joined once the task ends."""
 
-    def __init__(self, root: Path, cameras: tuple[Camera, ...]) -> None:
-        super().__init__(root, cameras)
+    def __init__(self, root: Path, cameras: tuple[Camera, ...], *, compact: bool = False) -> None:
+        super().__init__(root, cameras, compact=compact)
         self.task_id: str | None = None  # of the task whose events arrive
         # (task id, segment id or MERGED_FOLDER) -> the latest render of those videos
         self.render_jobs: dict[tuple[str, str], RenderJob] = {}

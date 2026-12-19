@@ -16,6 +16,7 @@ class SourceClip:
     start_monotonic_s: float  # when the segment's first frame was captured
     duration_s: float
     files: dict[str, Path]  # camera role -> its video; a camera whose video failed has no entry
+    compact: bool = False
 
     @classmethod
     def of_segment(cls, directory: Path, manifest: dict[str, Any]) -> "SourceClip | None":
@@ -23,7 +24,14 @@ class SourceClip:
         names = {role: name for role, name in (manifest.get("sources") or {}).items() if name}
         files = {role: directory / name for role, name in names.items() if (directory / name).is_file()}
 
-        return cls(manifest["started_monotonic_s"], manifest["frames"] / FRAME_RATE, files) if files else None
+        if not files:
+            return None
+        return cls(
+            start_monotonic_s=manifest["started_monotonic_s"],
+            duration_s=manifest["frames"] / FRAME_RATE,
+            files=files,
+            compact=manifest.get("compact", False),
+        )
 
 
 class SourceFrames:

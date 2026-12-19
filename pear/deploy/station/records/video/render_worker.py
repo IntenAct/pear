@@ -102,7 +102,8 @@ class RenderWorker:
         path = self.folder / TaskFiles.chunk_video_name(chunk.kind, chunk.index)
         clip = self.clips[chunk.clip_index]
         pictures = SourceFrames(clip, sizes, self.executable, log, chunk.frame_count, chunk.first_frame, filter_script)
-        encoder = FFmpeg.raw_encoder(self.executable, VIDEO_SIZE, path, log)
+        crf = FFmpeg.COMPACT_CRF if clip.compact else FFmpeg.DEFAULT_CRF
+        encoder = FFmpeg.raw_encoder(self.executable, VIDEO_SIZE, path, log, crf)
 
         try:
             reported_frames = 0  # frames of the chunk reported_frames as done

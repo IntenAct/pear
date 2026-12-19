@@ -240,6 +240,44 @@ def recorded(tmp_path):
     return records.files, clips
 
 
+def test_compact_recordings_keep_sources_and_render_only_motion(tmp_path):
+    task = {**RecordedTask.TASK, "created": time.time()}
+    task_id = task["id"]
+    directory = tmp_path / task_id
+    RecordedTask.create(directory, task)
+    recordings = RenderedRecordings(tmp_path, StandInCameras.ROW, compact=True)
+    cameras = StandInCameras(StandInCameras.ROW)
+    try:
+        recordings.on_event("task", task)
+        for number, state in enumerate(("HOLD", "RUNNING"), 1):
+            recordings.start(task, cameras, lambda state=state: {"control_state": state})
+            time.sleep(IDLE_S)
+            recordings.stop("Paused")
+            segment_id = f"{number:03}"
+            row = RecordingWaits.await_styled(recordings, task_id, segment_id)
+            assert row["status"] == "saved" and row["render"] is None, row
+            assert row["compact"] and row["source_crf"] == FFmpeg.COMPACT_CRF > 17
+            folder = directory / "recordings" / segment_id
+            for name in SOURCES.values():
+                assert count_frames_and_secs(str(folder / name))[0] == row["frames"]
+            styled = row["styled"]
+            assert styled["motion_only"] and styled["full"] is None
+            assert styled["motion"] == ("motion.mp4" if number == 2 else None)
+            assert recordings.request_render(task_id, segment_id)["complete"]
+
+        recordings.on_event("task_end", {})
+        status = RecordingWaits.await_merged(recordings, task_id)
+        assert status["complete"] and status["current"], status
+        merged = status["merged"]
+        assert merged["full"] is None and merged["motion"] == "motion.mp4"
+        assert merged["motion_frames"] == styled["motion_frames"] > 0
+        assert not list(directory.rglob("full.mp4"))
+        assert recordings.request_render(task_id, MERGED)["merged"]["created"] == merged["created"]
+    finally:
+        recordings.close()
+        cameras.close()
+
+
 def test_merge_renders_segments_with_sources_and_skips_the_rest(tmp_path):
     task_id = "d" * 32
     directory = tmp_path / task_id

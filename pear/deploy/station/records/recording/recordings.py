@@ -17,9 +17,10 @@ class Recordings:
     JOIN_S = 10  # for each segment at close, for its sampler thread to end
     KILL_JOIN_S = 3  # for the thread once its encoder was ended
 
-    def __init__(self, root: Path, cameras: tuple[Camera, ...]) -> None:
+    def __init__(self, root: Path, cameras: tuple[Camera, ...], *, compact: bool = False) -> None:
         self.root = root  # the folder of the tasks' folders
         self.cameras = tuple(cameras)
+        self.compact = compact
         self.is_enabled = True  # whether a task that starts or resumes is recorded
         self.active_segment: Segment | None = None  # the segment that is recording
         self.live_segments: list[Segment] = []  # the segments of this service that were not found finished yet
@@ -40,7 +41,14 @@ class Recordings:
         files = TaskFiles(self.root / task["id"])
         numbers = [int(path.name) for path in files.recordings_directory.glob("*") if path.name.isdigit()]
         segment_id = f"{max(numbers, default=0) + 1:0{TaskFiles.SEGMENT_ID_DIGITS}d}"
-        segment = Segment(files.segment_directory(segment_id), task, self.cameras, camera_feed, robot_status_reader)
+        segment = Segment(
+            files.segment_directory(segment_id),
+            task,
+            self.cameras,
+            camera_feed,
+            robot_status_reader,
+            compact=self.compact,
+        )
         self.live_segments.append(segment)
         self.active_segment = segment
 

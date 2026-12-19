@@ -10,6 +10,11 @@ from pear.deploy.station.control.robots.piper.robot import PiperRobot
 from piper_rigs import EXAMPLE, HOME, simulation
 
 
+def test_piper_uses_compact_recordings_by_default():
+    assert PiperRobot.load_config(EXAMPLE, []).compact_recordings is True
+    assert PiperRobot.load_config(EXAMPLE, ["compact_recordings=false"]).compact_recordings is False
+
+
 def test_site_requires_identity_and_measured_geometry_before_even_acquiring_control():
     robot = PiperRobot(PiperRobot.load_config(EXAMPLE, []))
     reasons = " ".join(robot.robot_config.motion_blockers())

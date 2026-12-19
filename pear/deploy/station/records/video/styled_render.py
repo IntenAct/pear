@@ -28,10 +28,12 @@ class StyledRender:
         self.skipped_segments: list[dict[str, str]] = []  # the finished segments left out, each with the reason
         self.pending_id: str | None = None  # the first segment that is not finished yet
         self._plan(manifests)
+        # Use the recorded policy on retries and when a task resumes across a configuration change.
+        self.motion_only = any(clip.compact for clip in self.clips)
 
     def status(self) -> dict[str, Any]:
         """Returns the rendered videos, if there are any, whether they still cover exactly the finished segments,
-        and whether the render that made them finished both."""
+        and whether every requested video was published."""
         available_ids = [manifest["id"] for manifest in self.manifests]
 
         try:
@@ -59,8 +61,7 @@ class StyledRender:
             },
             "pending": self.pending_id,
             "current": is_current,
-            # the motion-only video is published first: the full one ends the render
-            "complete": is_current and bool(merged_manifest[TaskFiles.FULL_KIND]),
+            "complete": is_current and all(merged_manifest[kind] for kind in self.kinds()),
             "merged": merged_manifest,
         }
 
@@ -78,7 +79,8 @@ class StyledRender:
         anything moved."""
         has_motion = any(manifest.get("motion_intervals") for manifest in self.manifests)
 
-        return (TaskFiles.MOTION_KIND, TaskFiles.FULL_KIND) if has_motion else (TaskFiles.FULL_KIND,)
+        motion = (TaskFiles.MOTION_KIND,) if has_motion else ()
+        return motion if self.motion_only else (*motion, TaskFiles.FULL_KIND)
 
     def publish(self, render_results: dict[str, dict[str, Any]]) -> None:
         """Checks the frame count of the video rendered last and puts it in place, then writes the manifest of the
@@ -102,6 +104,7 @@ class StyledRender:
         merged_manifest = {
             "created": time.time(),
             "styled": True,
+            "motion_only": self.motion_only,
             "full": TaskFiles.video_name(TaskFiles.FULL_KIND) if full_frames else None,
             "frames": full_frames,
             "duration_s": full_frames / FRAME_RATE if full_frames else None,

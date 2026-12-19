@@ -186,17 +186,15 @@ export function Recordings({taskId}: {taskId?: string}) {
                 onPlay={setPlaying}
               />
             ) : (
-              !mergeRender && (
-                <span>Rendered when the task ends: one full and one motion-only video of all segments</span>
-              )
+              !mergeRender && <span>Segments are merged when the task ends.</span>
             )}
-            {joined?.full && !joined.motion && <span>No motion in any segment</span>}
+            {joined && !joined.motion && <span>No motion in any segment</span>}
           </div>
           {canMerge && merge.pending && (
             <p className="recording-note">Available after segment {Number(merge.pending)} finishes.</p>
           )}
           {joined &&
-            [skipNote('Full video', joined.skipped.full), skipNote('Motion only', joined.skipped.motion)]
+            [joined.full && skipNote('Full video', joined.skipped.full), skipNote('Motion only', joined.skipped.motion)]
               .filter(Boolean)
               .map((note) => (
                 <p className="recording-note" key={note}>
@@ -215,7 +213,7 @@ export function Recordings({taskId}: {taskId?: string}) {
         const rendering = inProgress(row.render);
         const isSaved = row.status === 'saved';
         // A segment recorded before styled videos, or whose render failed, renders on request.
-        const canRender = isSaved && !row.styled?.full && !rendering;
+        const canRender = isSaved && !row.styled?.full && !row.styled?.motion_only && !rendering;
         return (
           <div className="recording-row" key={row.id}>
             <div>
@@ -239,7 +237,7 @@ export function Recordings({taskId}: {taskId?: string}) {
                   onPlay={setPlaying}
                 />
               )}
-              {row.styled?.full && !row.styled.motion && <span>No motion in this segment</span>}
+              {row.styled && !row.styled.motion && <span>No motion in this segment</span>}
               {row.status === 'recording' && (
                 <span>{duration(row.duration_s)} · Recording cameras and model actions</span>
               )}

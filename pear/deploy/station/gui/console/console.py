@@ -57,7 +57,7 @@ class Console:
         self.camera_feed = CameraFeed(None)
         self.robot: BaseRobot = pkgutil.resolve_name(config.robot_class)(config, cameras=self.camera_feed)
         self.uploads = ImageUploads(uploads_dir)
-        self.recordings = RenderedRecordings(root, self.robot.CAMERAS)
+        self.recordings = RenderedRecordings(root, self.robot.CAMERAS, compact=config.compact_recordings)
         self.annotations = Annotations()  # the one writer of the tasks' tags, which the page's service shares
 
         # held by every write of the state several threads write: the phase, the STOP latch, the Home review and the

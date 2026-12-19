@@ -7,7 +7,7 @@
 **直接运行会使能双臂、打开夹爪并回零。** 确认夹爪空载、路径和线缆净空、人员在范围外、急停有人值守后执行。
 
 ```bash
-cd /home/user/intenact/pear
+# 在 PEAR 仓库根目录执行
 ./start-piper
 ```
 
@@ -25,12 +25,17 @@ cd /home/user/intenact/pear
 
 **释放控制权后电机可能仍带电。** 独立进程持有两条 CAN 和锁。仅关闭浏览器、模型超时、暂停或任务结束时，硬件服务继续运行。工作站掉电、服务崩溃、USB 故障或 [SocketCAN bus-off](https://docs.kernel.org/networking/can.html) 仍能中断通信。通信中断时软件无法保证制动或维持力矩。界面上的停止是软件请求，现场需要独立于工作站的急停和安全支撑。
 
+## 录像与复盘
+
+PiPER 默认启用 `compact_recordings: true`。每段仍保存三路 640×480、30 帧/秒的相机录像和逐帧时间线。相机录像与纯动作视频采用 H.264 CRF 25 有损压缩。单段和跨段合并都只在有运动时生成 `motion.mp4`，不再自动生成 `full.mp4`。没有运动的片段仍保留相机录像。
+
+如需恢复原有录制方式，在站点 YAML 顶层设置 `compact_recordings: false`。设置在下次启动控制台后对新录制的片段生效。
+
 ## 安装与离线验证
 
 在 PEAR 仓库根目录使用干净的终端。避免混入其他 Python、ROS 和动态库路径。已有 station 环境可跳过创建环境的命令。后面的变量适用于同一终端。
 
 ```bash
-cd /home/user/intenact/pear
 export WORK_DIR="$PWD/.station"
 unset PYTHONPATH LD_LIBRARY_PATH
 bash scripts/install.sh station

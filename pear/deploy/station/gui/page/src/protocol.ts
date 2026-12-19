@@ -169,7 +169,7 @@ export type RecordingSegment = {
 /** A render of styled videos still under way, or the last one, which failed. */
 export type VideoRender = {
   status: 'waiting' | 'queued' | 'rendering' | 'failed';
-  /** The video being rendered: the motion-only one comes first, the full one ends the render. */
+  /** The video being rendered. Motion is rendered first when both are requested. */
   kind: 'motion' | 'full' | null;
   progress: number | null;
   error: string | null;
@@ -177,7 +177,8 @@ export type VideoRender = {
 
 export type MergedRecording = {
   created: number;
-  /** Null while the render that published the motion-only video still renders the full one. */
+  motion_only?: boolean;
+  /** Null for compact recordings and while the full video is being rendered. */
   full: string | null;
   motion: string | null;
   duration_s: number | null;
@@ -191,7 +192,7 @@ export type MergeState = {
   segments: {full: string[]; motion: string[]};
   pending: string | null;
   current: boolean;
-  /** Whether `merged` holds the full video too, which ends a render. */
+  /** Whether all requested videos are ready. */
   complete: boolean;
   merged: MergedRecording | null;
   render?: VideoRender | null;

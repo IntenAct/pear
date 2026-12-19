@@ -38,6 +38,8 @@ class Segment:
         cameras: tuple[Camera, ...],
         camera_feed: CameraSource,
         robot_status_reader: Callable[[], dict[str, Any]],
+        *,
+        compact: bool = False,
     ) -> None:
         self.directory = directory  # the segment's folder, named by its id
         self.camera_feed = camera_feed
@@ -48,6 +50,7 @@ class Segment:
         self.started_at: float | None = None  # when its first frame was captured, on the monotonic clock
         self.settle_started_at: float | None = None  # since when the arms have been settling
 
+        source_crf = FFmpeg.COMPACT_CRF if compact else EncodeWorker.SOURCE_CRF
         self.manifest_path = directory / TaskFiles.MANIFEST_NAME
         self.manifest: dict[str, Any] = {
             "id": directory.name,
@@ -55,6 +58,8 @@ class Segment:
             "status": SegmentStatus.STARTING.value,
             "created": time.time(),
             "fps": FRAME_RATE,
+            "source_crf": source_crf,
+            "compact": compact,
             "sources": None,
             "source_error": None,
             "dropped_samples": 0,
@@ -69,7 +74,7 @@ class Segment:
         self.messages = WorkerProcess.CONTEXT.Queue()
         self.encoder = WorkerProcess(
             EncodeWorker.main,
-            (str(directory), cameras, self.packets, self.messages, executable),
+            (str(directory), cameras, self.packets, self.messages, executable, source_crf),
             "gui-video-encoder",
             FFmpeg.WORKER_EXIT_TIMEOUT_S,
             is_group_leader=True,

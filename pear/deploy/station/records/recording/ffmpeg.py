@@ -13,6 +13,7 @@ class FFmpeg:
     """FFmpeg's command lines and the processes that run them."""
 
     QUIET_ARGUMENTS = ("-hide_banner", "-loglevel", "error", "-nostdin")  # print errors only, never read the terminal
+    COMPACT_CRF = 25  # x264 quality for both camera and motion videos in compact recordings
     DEFAULT_CRF = 21  # x264 quality of the styled videos; lower is better
     PRESET = "veryfast"  # x264's trade of encoding time against file size
     THREADS = 2  # threads of one FFmpeg process
