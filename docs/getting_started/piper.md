@@ -31,6 +31,18 @@ PiPER 默认启用 `compact_recordings: true`。每段仍保存三路 640×480�
 
 如需恢复原有录制方式，在站点 YAML 顶层设置 `compact_recordings: false`。设置在下次启动控制台后对新录制的片段生效。
 
+### 导出复盘
+
+在仓库根目录运行以下命令。需要 Python 3.10 或更高版本和带 libx264 的 FFmpeg。请指定一个新目录。
+
+```bash
+python3 scripts/piper_report.py runs/piper-review
+```
+
+脚本默认读取 `.station/runs/piper/tasks/`，也可用 `--tasks` 指定其他任务目录。它导出所有已保存且有轮次记录的片段，优先使用已有的 `full.mp4`，否则从三路相机录像合成视频。没有轮次或缺少必要视频的片段会被跳过。原始任务目录保持不变。
+
+打开 `runs/piper-review/index.html` 即可离线回放，也可将同名 ZIP 解压后打开。分享前请核对视频、任务指令和 `turns.csv` 中的执行记录。
+
 ## 安装与离线验证
 
 在 PEAR 仓库根目录使用干净的终端。避免混入其他 Python、ROS 和动态库路径。已有 station 环境可跳过创建环境的命令。后面的变量适用于同一终端。

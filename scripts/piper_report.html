@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PiPER 双臂测试复盘</title>
+  <style>
+    :root {
+      --ink: #182c3a;
+      --muted: #576c7b;
+      --line: #dae2e7;
+      --teal: #00786c;
+      --orange: #bf501c;
+      --grey: #687c91;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f2f5f7;
+      color: var(--ink);
+      font:
+        14px/1.55 system-ui,
+        'Noto Sans CJK SC',
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    main {
+      max-width: 1312px;
+      margin: auto;
+      padding: 26px 36px;
+    }
+    button,
+    a,
+    select {
+      color: inherit;
+      cursor: pointer;
+      font: inherit;
+    }
+    button,
+    select,
+    a {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 6px 12px;
+      background: white;
+      text-decoration: none;
+    }
+    button:hover:not(:disabled),
+    a:hover {
+      border-color: var(--teal);
+      color: var(--teal);
+    }
+    button:disabled {
+      opacity: 0.4;
+      cursor: default;
+    }
+    header,
+    .row,
+    .tools,
+    .legend,
+    .result,
+    .heading {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1 {
+      font-size: 26px;
+      letter-spacing: -0.6px;
+    }
+    h2 {
+      font-size: 17px;
+    }
+    small,
+    .muted,
+    footer {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .logo {
+      background: var(--teal);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      width: 38px;
+      height: 38px;
+    }
+    .logo i {
+      background: white;
+      width: 4px;
+      height: 14px;
+      border-radius: 3px;
+      transform: skew(-16deg);
+    }
+    .logo i:nth-child(2) {
+      height: 22px;
+    }
+    .legend {
+      gap: 16px;
+    }
+    .legend span:before {
+      content: '';
+      display: inline-block;
+      background: var(--color);
+      width: 9px;
+      height: 9px;
+      border-radius: 3px;
+      margin-right: 6px;
+    }
+    .completed {
+      --color: var(--teal);
+    }
+    .rejected {
+      --color: var(--orange);
+    }
+    .failed {
+      --color: #b42335;
+    }
+    .unfinished {
+      --color: var(--grey);
+    }
+    nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 22px 0 16px;
+    }
+    nav button {
+      padding: 12px;
+      text-align: left;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 12px;
+      align-items: center;
+      border-radius: 12px;
+    }
+    nav button[aria-pressed='true'] {
+      box-shadow: inset 0 0 0 1px var(--teal);
+      border-color: var(--teal);
+      background: #f6fffc;
+    }
+    nav img {
+      width: 76px;
+      height: 68px;
+      object-fit: cover;
+      border-radius: 7px;
+    }
+    nav strong {
+      font-size: 16px;
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    nav div {
+      min-width: 0;
+    }
+    nav small {
+      display: block;
+      font-size: 12px;
+    }
+    nav b {
+      color: var(--teal);
+      font-weight: 600;
+    }
+    nav em {
+      color: var(--orange);
+      font-style: normal;
+    }
+    .panel {
+      background: white;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      overflow: hidden;
+    }
+    .replay {
+      display: grid;
+      grid-template-columns: 1.86fr 1fr;
+      align-items: start;
+    }
+    .player {
+      min-width: 0;
+      background: #0d1822;
+      color: white;
+    }
+    video {
+      width: 100%;
+      display: block;
+      aspect-ratio: 16/9;
+    }
+    .tools {
+      padding: 10px 16px;
+      justify-content: space-between;
+      font-size: 13px;
+      background: #192b39;
+    }
+    .tools select {
+      background: #233e50;
+      border-color: #486172;
+      padding: 3px 6px;
+    }
+    .tools label {
+      cursor: pointer;
+    }
+    input {
+      accent-color: #139c8c;
+      vertical-align: middle;
+    }
+    aside {
+      padding: 20px 24px;
+      min-width: 0;
+    }
+    aside button {
+      padding: 3px 10px;
+    }
+    .result {
+      margin: 16px 0 12px;
+      gap: 8px;
+    }
+    #badge {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--color);
+      padding: 3px 9px;
+      background: color-mix(in srgb, var(--color) 10%, white);
+      border-radius: 6px;
+    }
+    #feedback {
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 12px;
+      text-align: right;
+    }
+    td,
+    th {
+      padding: 7px 4px;
+      border-bottom: 1px solid #edf1f3;
+    }
+    td:first-child,
+    th:first-child {
+      text-align: left;
+      color: var(--muted);
+    }
+    th {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    details {
+      margin-top: 10px;
+      overflow-wrap: anywhere;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    summary {
+      cursor: pointer;
+      color: var(--teal);
+    }
+    #stop {
+      border-top: 1px solid var(--line);
+      margin-top: 16px;
+      padding-top: 14px;
+    }
+    .chart {
+      padding: 18px 22px;
+      border-top: 1px solid var(--line);
+    }
+    #bars {
+      display: flex;
+      gap: 4px;
+      overflow-x: auto;
+      align-items: end;
+      padding: 8px 4px 4px;
+    }
+    #bars button {
+      flex: 1;
+      min-width: 23px;
+      max-width: 80px;
+      height: 100px;
+      border: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: end;
+      gap: 4px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+    #bars button:hover,
+    #bars button[aria-pressed='true'] {
+      background: #e8eef2;
+      outline: 2px solid var(--ink);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    #bars i {
+      width: 82%;
+      align-self: center;
+      background: var(--color);
+      border-radius: 3px 3px 0 0;
+    }
+    #causes {
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    footer {
+      margin: 14px 2px;
+      overflow-wrap: anywhere;
+    }
+    @media (max-width: 1100px) {
+      nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      main {
+        padding: 20px;
+      }
+      .replay {
+        grid-template-columns: 1.5fr 1fr;
+      }
+      aside {
+        padding: 14px;
+      }
+    }
+    @media (max-width: 850px) {
+      .replay {
+        grid-template-columns: 1fr;
+      }
+      main {
+        padding: 14px;
+      }
+      header {
+        gap: 10px;
+      }
+      .chart {
+        padding: 14px;
+      }
+      h1 {
+        font-size: 21px;
+      }
+      nav {
+        margin: 14px 0;
+        gap: 8px;
+      }
+      .legend {
+        gap: 9px;
+        font-size: 13px;
+      }
+      .tools {
+        gap: 6px;
+      }
+      nav img {
+        width: 52px;
+        height: 56px;
+      }
+    }
+    @media (max-width: 550px) {
+      nav img {
+        display: none;
+      }
+      nav button {
+        display: block;
+        padding: 9px;
+      }
+      nav strong {
+        font-size: 14px;
+      }
+      .tools {
+        padding: 8px;
+      }
+      header a {
+        padding: 4px 8px;
+      }
+      .heading {
+        gap: 6px;
+      }
+      .logo {
+        width: 30px;
+        height: 30px;
+      }
+      .legend {
+        width: 100%;
+      }
+      #summary {
+        order: 3;
+      }
+      aside {
+        padding: 12px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div class="heading">
+        <span class="logo"><i></i><i></i><i></i></span>
+        <h1>PiPER 双臂测试复盘</h1>
+      </div>
+      <div id="summary" class="legend"></div>
+      <a download href="turns.csv">↓ 轮次 CSV</a>
+    </header>
+    <nav aria-label="测试记录"></nav>
+    <section class="panel">
+      <div class="replay">
+        <div class="player">
+          <video controls playsinline preload="auto" aria-label="三路相机同步回放"></video>
+          <div class="tools">
+            <span id="stamp"></span>
+            <div class="heading">
+              <label><input id="skip" type="checkbox" checked /> 跳过等待</label>
+              <select aria-label="播放速度" id="speed">
+                <option value=".5">0.5×</option>
+                <option value="1" selected>1×</option>
+                <option value="2">2×</option>
+                <option value="4">4×</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <aside>
+          <div class="row">
+            <h2 id="number"></h2>
+            <div class="heading"><button id="prev">上一轮</button><button id="next">下一轮</button></div>
+          </div>
+          <div class="result"><span id="badge"></span><span id="feedback"></span></div>
+          <p class="muted" id="duration"></p>
+          <table>
+            <thead>
+              <tr>
+                <th>末端与夹爪 · cm</th>
+                <th>左臂</th>
+                <th>右臂</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <details id="error">
+            <summary>查看执行日志</summary>
+            <p></p>
+          </details>
+          <div id="stop" class="muted"></div>
+        </aside>
+      </div>
+      <div class="chart">
+        <div class="row">
+          <h2>每轮耗时</h2>
+          <small id="hint"></small>
+        </div>
+        <div id="bars" aria-label="点击轮次定位录像"></div>
+        <div id="causes"></div>
+      </div>
+    </section>
+    <footer>
+      完成仅表示单轮动作执行完毕。抓取和任务结果需结合画面确认。CSV
+      中位置与实测开度使用厘米，角度使用弧度，时间使用秒。夹爪指令 −1 / 0 / 1 对应闭合、保持、张开。
+    </footer>
+  </main>
+  <script>
+    const clips = __CLIPS__;
+    const $ = (selector) => document.querySelector(selector);
+    const video = $('video');
+    const fmt = (n) => String(n).padStart(2, '0');
+    const clock = (s) => fmt(Math.floor(s / 60)) + ':' + fmt(Math.floor(s % 60));
+    const labels = {completed: '动作完成', rejected: '被拒绝', failed: '执行失败', unfinished: '无结果'};
+    const outcomes = {
+      open: '已张开',
+      closed_without_confirmed_object: '闭合，未确认抓取',
+      resistance_detected_not_grasp_success: '遇阻，未确认抓取',
+    };
+    const count = (turns, status) => turns.filter((t) => t.status === status).length;
+    const all = clips.flatMap((c) => c.turns);
+    $('#summary').textContent = all.length + ' 轮';
+    for (const [status, label] of Object.entries(labels)) {
+      const span = document.createElement('span');
+      span.className = status;
+      span.textContent = label + ' ' + count(all, status);
+      $('#summary').append(span);
+    }
+    function title(c) {
+      const name = c.instruction.toLowerCase();
+      if (name.includes('apple') && name.includes('paper box')) return '苹果入盒';
+      if (name.includes('orange') && name.includes('paper box')) return '橙子入盒';
+      if (name.includes('towel') && name.includes('in half')) return '双臂对折毛巾';
+      return c.instruction;
+    }
+    clips.forEach((c, i) => {
+      const button = document.createElement('button');
+      if (c.thumbnail) {
+        const img = new Image();
+        img.alt = '';
+        img.src = 'data:image/jpeg;base64,' + c.thumbnail;
+        button.append(img);
+      }
+      const info = document.createElement('div');
+      info.innerHTML = '<strong></strong><small></small><small><b></b> · <em></em></small>';
+      info.querySelector('strong').textContent = fmt(i + 1) + '　' + title(c);
+      info.querySelector('small').textContent = c.date.slice(11, 16) + ' 开始　' + clock(c.duration);
+      info.querySelector('b').textContent = count(c.turns, 'completed') + ' 完成';
+      info.querySelector('em').textContent = count(c.turns, 'rejected') + ' 拒绝';
+      button.title = c.instruction;
+      button.append(info);
+      button.onclick = () => selectClip(i);
+      $('nav').append(button);
+    });
+
+    let clip, turns, current;
+    const length = (t) => (t.end_s ?? clip.duration) - t.start_s;
+    const at = (t) => t.action_s ?? t.start_s;
+    function selectClip(index) {
+      video.pause();
+      clip = clips[index];
+      turns = clip.turns;
+      current = -1;
+      document.querySelectorAll('nav button').forEach((button, i) => button.setAttribute('aria-pressed', i === index));
+      $('#stamp').textContent = clip.date + (clip.camera_layout ? '　主视角 · 右上左腕 · 右下右腕' : '');
+      $('#stop').textContent = clip.reason.startsWith('ContextLimit')
+        ? '录像结束原因 · 模型上下文达到上限'
+        : clip.reason;
+      const causes = new Map();
+      const max = Math.max(...turns.map(length));
+      $('#hint').textContent = '最长 ' + max.toFixed(1) + ' 秒　·　点击柱形跳到对应动作';
+      $('#bars').replaceChildren();
+      turns.forEach((t, i) => {
+        if (t.cause) causes.set(t.cause, (causes.get(t.cause) || 0) + 1);
+        const bar = document.createElement('button');
+        bar.className = t.status;
+        bar.title =
+          '第 ' + t.number + ' 轮 · ' + length(t).toFixed(1) + ' 秒 · ' + (t.cause || labels[t.status] || t.status);
+        bar.setAttribute('aria-label', bar.title);
+        const fill = document.createElement('i');
+        fill.style.height = Math.max(5, (72 * length(t)) / max) + 'px';
+        bar.append(fill, String(t.number));
+        bar.onclick = () => jump(i);
+        $('#bars').append(bar);
+      });
+      $('#causes').textContent = Array.from(causes, ([name, n]) => name + ' ' + n + ' 轮').join('　 / 　');
+      video.src = clip.video;
+      video.playbackRate = Number($('#speed').value);
+      show(0);
+    }
+    function show(i) {
+      if (current === i) return;
+      current = i;
+      const t = turns[i];
+      const bars = $('#bars');
+      Array.from(bars.children).forEach((bar, k) => bar.setAttribute('aria-pressed', k === i));
+      const bar = bars.children[i];
+      if (bars.scrollWidth > bars.clientWidth) {
+        bars.scrollLeft += bar.getBoundingClientRect().left - bars.getBoundingClientRect().left - bars.clientWidth / 2;
+      }
+      $('#prev').disabled = i === 0;
+      $('#next').disabled = i === turns.length - 1;
+      $('#number').textContent = '第 ' + t.number + ' 轮 · 本段 ' + (i + 1) + '/' + turns.length;
+      $('#badge').className = t.status;
+      $('#badge').textContent = labels[t.status] || t.status;
+      const feedback = [
+        ['左', 'left'],
+        ['右', 'right'],
+      ].flatMap(([name, side]) => {
+        const outcome = t[side + '_outcome'];
+        return outcome ? [name + '爪' + (outcomes[outcome] || outcome)] : [];
+      });
+      $('#feedback').textContent = t.cause || feedback.join(' · ');
+      $('#duration').textContent =
+        '耗时 ' +
+        length(t).toFixed(1) +
+        ' 秒　·　' +
+        (t.action_s == null ? '本轮未发出动作' : '动作时间 ' + clock(t.action_s));
+      $('tbody').replaceChildren();
+      for (const [name, keys] of [
+        ['请求 ΔXYZ', ['dx', 'dy', 'dz']],
+        ['实测 X', ['x']],
+        ['实测 Y', ['y']],
+        ['实测 Z', ['z']],
+        ['夹爪指令', ['grip_command']],
+        ['实测开度', ['width']],
+      ]) {
+        const row = $('tbody').insertRow();
+        row.insertCell().textContent = name;
+        for (const side of ['left', 'right']) {
+          const values = keys.map((key) => t[side + '_' + key]);
+          const cell = row.insertCell();
+          if (values.some((v) => v == null)) cell.textContent = '—';
+          else if (keys[0] === 'grip_command') cell.textContent = ['闭合', '保持', '张开'][Math.sign(values[0]) + 1];
+          else cell.textContent = values.join(', ');
+        }
+      }
+      $('#error').open = false;
+      $('#error').hidden = !t.message;
+      $('#error p').textContent = t.message || '';
+    }
+    function jump(i) {
+      show(i);
+      const t = turns[i];
+      video.currentTime = t.action_s == null ? Math.max(t.start_s, clip.duration - 1) : t.action_s + 0.08;
+    }
+    $('#prev').onclick = () => jump(current - 1);
+    $('#next').onclick = () => jump(current + 1);
+    $('#speed').onchange = () => (video.playbackRate = Number($('#speed').value));
+    function sync() {
+      if (video.seeking || !video.readyState) return;
+      const time = video.currentTime;
+      let i = turns.findLastIndex((t) => at(t) <= time);
+      // Keep the action result visible briefly before moving to the unanswered final turn.
+      if (i > 0 && turns[i].action_s == null && time < turns[i].start_s + 1 && !video.ended) i--;
+      show(Math.max(0, i));
+      if (!$('#skip').checked || video.paused) return;
+      const end = i < 0 ? 0 : (turns[i].end_s ?? turns[i].start_s) + 1;
+      if (time < end) return;
+      const next = turns[i + 1];
+      const target = next?.action_s != null ? next.action_s - 0.35 : clip.duration - 1;
+      if (time < target - 0.4) video.currentTime = target;
+    }
+    video.ontimeupdate = video.onseeked = video.onplay = $('#skip').onchange = sync;
+    selectClip(0);
+  </script>
+</html>
