@@ -62,7 +62,7 @@ class TaskRun:
         """The task's folder."""
         return TaskFiles(self.console.root / self.task["id"])
 
-    def run(self, cancellation: threading.Event) -> None:
+    def run(self, cancellation: threading.Event, *, step_limit: int = 0) -> None:
         """Runs turns until the operator pauses, an action does not complete, or the model session ends."""
         console = self.console
         retries = 0  # of consecutive actions offline IK rejected
@@ -107,6 +107,8 @@ class TaskRun:
 
                 retries = 0
                 self.total_steps += 1
+                if step_limit and self.total_steps >= step_limit:
+                    return
         except Exception as error:
             failure = self._reconcile_fault(error, turn_before_step) if is_unfinished else error
             self._end_turn(failure, is_unfinished)
@@ -164,8 +166,6 @@ class TaskRun:
         if kind == ModelEvent.PHASE:
             phase = Phase(data["phase"])
             console.set_phase(phase)
-            if phase == Phase.EXECUTING and console.robot.last_ik:
-                data = {**data, "ik": console.robot.last_ik}
             if phase == Phase.THINKING and self.inference_started_at is None:
                 self.inference_started_at = time.time()
             if self.active_turn:
@@ -246,8 +246,6 @@ class TaskRun:
             "dispatched": self.session.last_turn.is_dispatched,
             **result.to_record(),
         }
-        if execution["dispatched"] and result.status == MotionStatus.REJECTED and self.console.robot.last_ik:
-            execution["ik"] = self.console.robot.last_ik
         self.console.emit(TaskEventKind.EXECUTION, execution)
 
     def _reconcile_fault(self, error: Exception, turn_before_step: Turn | None) -> Exception:

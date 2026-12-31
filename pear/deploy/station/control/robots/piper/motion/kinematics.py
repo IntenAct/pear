@@ -6,9 +6,9 @@ import numpy as np
 
 from pear.deploy.station.control.motion.kinematics import UnreachablePoseError
 from pear.deploy.station.control.robots.piper.config import PiperConfig
-from pear.deploy.station.control.robots.piper.layout import LAYOUT
 from pear.deploy.station.control.robots.piper.motion.actions import CartesianDelta
 from pear.deploy.station.control.robots.piper.motion.collision import URDF
+from pear.deploy.station.control.robots.yam.layout import LAYOUT
 from pear.deploy.station.control.robots.yam.motion.kinematics import YAMKinematics
 
 
@@ -28,6 +28,8 @@ class PiperKinematics(YAMKinematics):
 
         self.robot_config = robot_config
         geometry = robot_config.geometry
+        geometry.require_geometry()
+        self.bases = {arm: geometry.base_transform(arm) for arm in LAYOUT.arms}
         self.model = pin.buildModelFromUrdf(str(URDF))
         if list(self.model.names)[1:] != [f"joint{i}" for i in range(1, 7)] or self.model.nq != 6:
             raise ValueError("Unexpected joints in the Piper description")
@@ -38,7 +40,6 @@ class PiperKinematics(YAMKinematics):
 
     @property
     def data(self):
-        # A GUI status request may run concurrently with a call to model_state.
         if not hasattr(self._local, "data"):
             self._local.data = self.model.createData()
         return self._local.data
@@ -52,24 +53,7 @@ class PiperKinematics(YAMKinematics):
         return (self.data.oMi[6] * self.tool).homogeneous
 
     def pose(self, arm: str, arm_positions: np.ndarray) -> np.ndarray:
-        if self.robot_config.geometry.base_spacing_m is None:
-            raise ValueError("Measure geometry.base_spacing_m before computing station poses")
-        pose = self.local_pose(arm, arm_positions)
-        pose[:3, 3] += self._base(arm)
-        return pose
-
-    def arm_view(self, arm, positions):
-        """Station-space joint centers and TCP transform, in meters. pose() updates thread-local FK."""
-        tcp = self.pose(arm, positions)
-        base = self._base(arm)
-        points = [base.tolist(), *((base + self.data.oMi[i].translation).tolist() for i in range(1, 7))]
-        return {
-            "points": points,
-            "tcp": tcp.tolist(),
-            "joints_rad": list(map(float, positions[:6])),
-            "opening_m": float(self._model_positions(arm, positions)[6] * 2),
-            "mount_rad": self.robot_config.geometry.flange_roll_offset_rad,
-        }
+        return self.bases[arm].homogeneous @ self.local_pose(arm, arm_positions)
 
     def target_pose(self, q, delta):
         pose = self.pose(delta.side, q)
@@ -104,7 +88,7 @@ class PiperKinematics(YAMKinematics):
         position, rotation = target[:3, 3], target[:3, :3]
         if geometry.workspace_z_min_m is None or position[2] < geometry.workspace_z_min_m:
             raise UnreachablePoseError("Pose below the commissioned floor")
-        if np.linalg.norm(position - self._base(arm)) > 1.1:
+        if np.linalg.norm(position - self.bases[arm].translation) > 1.1:
             raise UnreachablePoseError("Pose beyond the arm span")
         return self.solve(arm, q, position, rotation, allow_tilt=any(delta.delta_position_cm))
 
@@ -123,7 +107,7 @@ class PiperKinematics(YAMKinematics):
             # Geometric Jacobian at the fingertip, with the SO(3) log derivative for the orientation residual.
             local = self.pin.computeJointJacobian(self.model, self.data, x, 6)
             self.pin.forwardKinematics(self.model, self.data, x)
-            axis = self.data.oMi[6].rotation
+            axis = self.bases[arm].rotation @ self.data.oMi[6].rotation
             point = 10 * axis @ (local[:3] - self.pin.skew(self.tool.translation) @ local[3:])
             error = axis @ self.tool.rotation @ rotation.T
             angular = self.pin.Jlog3(error) @ error.T @ axis @ local[3:]

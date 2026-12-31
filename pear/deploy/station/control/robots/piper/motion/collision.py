@@ -9,7 +9,7 @@ import numpy as np
 
 from pear.deploy.station.control.joint.trajectory import JointMove
 from pear.deploy.station.control.robots.piper.config import CartesianGeometry
-from pear.deploy.station.control.robots.piper.layout import LAYOUT, selected_arms
+from pear.deploy.station.control.robots.yam.layout import LAYOUT
 
 URDF = Path(__file__).parents[1] / "description/piper_bimanual_tcp.urdf"
 
@@ -32,7 +32,7 @@ class CollisionError(ValueError):
 
 
 class ShoulderPitchError(CollisionError):
-    """Only this pair can trigger a different folded recovery target."""
+    """Shoulder and pitch housings do not have the required clearance."""
 
     def __init__(self, side, detail):
         self.side = side
@@ -64,6 +64,15 @@ class CollisionChecker:
         self.pin = pin
         self.model, self.boxes = pin.Model(), pin.GeometryModel()
         self.margin = geometry.collision_margin_m
+        self.tcp_z = geometry.tcp_z_offset_m
+        self.tcp_joints = {}
+        self.bounds = None
+        if geometry.workspace_bounds_m is not None:
+            self.bounds = (
+                np.array(geometry.workspace_bounds_m, dtype=float)
+                - np.asarray(geometry.origin_offset_m, dtype=float)[:, None]
+                + np.array([0.5, -0.5]) * self.margin
+            )
         source = pin.buildModelFromUrdf(str(URDF))
         labels = []
 
@@ -94,17 +103,26 @@ class CollisionChecker:
         self.hulls = _link_hulls()
         length = max(geometry.tcp_z_offset_m, 0.1425)
         max_radius = length + 0.1
-        for i, side in enumerate(LAYOUT.arms):
-            base = np.array([0.0, geometry.base_spacing_m * (0.5 - i), 0.0])
+        for side in LAYOUT.arms:
+            base = geometry.base_transform(side)
             joints = [0]
             for j in range(1, 7):
                 placement = source.jointPlacements[j].copy()
                 if j == 1:
-                    placement.translation += base
+                    placement = base * placement
                 joints.append(self.model.addJoint(joints[-1], source.joints[j], placement, f"{side}.J{j}"))
             for name, link, lo, hi in LINK_BOXES:
                 center = (np.array(lo) + hi) * 0.0005
-                add(side, name, link, joints[link], center if link else center + base, (np.array(hi) - lo) * 0.001)
+                add(
+                    side,
+                    name,
+                    link,
+                    joints[link],
+                    center if link else base.act(center),
+                    (np.array(hi) - lo) * 0.001,
+                    None if link else base.rotation,
+                )
+            self.tcp_joints[side] = joints[6]
             add(side, "gripper", 6, joints[6], mount @ np.array([-0.005, 0, 0.037]), [0.077, 0.166, 0.066], mount)
             # The entire open-to-closed envelope protects every intermediate finger position.
             add(side, "fingers", 6, joints[6], [0, 0, (length + 0.065) / 2], [0.057, 0.154, length - 0.065], mount)
@@ -142,56 +160,39 @@ class CollisionChecker:
         request.enable_signed_distance = signed
         return (coal.distance(u, x, v, y, request, coal.DistanceResult()) for u in self.hulls[a] for v in self.hulls[b])
 
-    def shoulder_pitch_gap(self, position, side):
-        q = LAYOUT.vector(position).reshape(2, 7)[:, :6].flatten()
-        self.pin.forwardKinematics(self.model, self.data, q)
-        shoulder, pitch = (
-            self.boxes.geometryObjects[self.boxes.getGeometryId(f"{side}.{name}")] for name in ("shoulder", "pitch")
-        )
-        return float(np.min(list(self._hull_distances(shoulder, pitch, signed=True))))
-
-    def _separated(self, first, second, folded, *, planning):
-        """Only a still-folded peer can use the shoulder-pitch exemption."""
+    def _separated(self, first, second):
         side, a = first.name.split(".")
         other, b = second.name.split(".")
         if side != other or a not in self.hulls or b not in self.hulls:
             return False
-        distances = self._hull_distances(first, second, signed=planning)
+        distances = self._hull_distances(first, second, signed=False)
         if (a, b) == ("shoulder", "pitch"):
-            if side in folded:
-                return True
             gap = float(np.min(list(distances)))
             if not np.isfinite(gap):
                 return False
             if gap > self.margin:
                 return True
-            value = "<= 0" if not planning and gap <= 0 else f"{gap * 1000:.3f}"
+            value = "<= 0" if gap <= 0 else f"{gap * 1000:.3f}"
             raise ShoulderPitchError(side, f"model gap {value} mm, required > {self.margin * 1000:.3f} mm")
         return all(distance > self.margin for distance in distances)
 
     def check(self, position) -> None:
-        self._check(position)
-
-    def _check(self, position, folded=(), *, planning=False):
         q = LAYOUT.vector(position).reshape(2, 7)[:, :6].flatten()
         if self.pin.computeCollisions(self.model, self.data, self.boxes, self.box_data, q, False):
             for index, result in enumerate(self.box_data.collisionResults):
                 if result.isCollision():
                     pair = self.boxes.collisionPairs[index]
                     first, second = (self.boxes.geometryObjects[i] for i in (pair.first, pair.second))
-                    if not self._separated(first, second, folded, planning=planning):
+                    if not self._separated(first, second):
                         raise CollisionError(f"Insufficient clearance between {first.name} and {second.name}")
-
-    def check_rest_endpoint(self, position, side, folded, *, planning=False):
-        """Check the proposed target or measured handoff, never the intervening motion."""
-        other_folded = set(folded).difference(selected_arms(side))
-        try:
-            self._check(position, other_folded, planning=planning)
-        except ShoulderPitchError:
-            raise  # The planner can try a different wrist target for this pair.
-        except CollisionError as error:
-            phase = "target" if planning else "handoff"
-            raise CollisionError(f"{side} recovery {phase}: {error}") from error
+        if self.bounds is not None:
+            tcp_offset = np.array([0.0, 0.0, self.tcp_z])
+            for side, jid in self.tcp_joints.items():
+                frame = self.data.oMi[jid]
+                tcp = frame.translation + frame.rotation @ tcp_offset
+                for axis, value, (lo, hi) in zip("XYZ", tcp, self.bounds):
+                    if not lo <= value <= hi:
+                        raise CollisionError(f"{side} TCP exceeds workspace {axis} bounds")
 
     def check_trajectory(self, trajectory, acceleration) -> None:
         """At the closest checked instant, relative point motion must be within the box inflation.

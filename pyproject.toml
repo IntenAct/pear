@@ -56,11 +56,10 @@ robodojo = ["ray", "numpy"]
 evalscope = ["evalscope", "emoji", "syllapy"]
 # the robot station (pear/deploy/station): its control and its configurations, the GUI service, the model clients, the
 # YAM's cameras, the SO-101's bus and kinematics through lerobot, whose torch nothing runs, its gravity model through
-# pinocchio (pin), Piper's collision geometry, IK and CAN dependencies, and the tests. The robot SDKs are pinned
-# separately in scripts/install/versions.env (YAM) and scripts/install/piper/install.sh (Piper).
+# pinocchio (pin), PiPER's offline planner, and the tests. The YAM SDK comes from scripts/install/versions.env.
 station = [
-    "numpy", "pyyaml", "pydantic", "omegaconf", "ruckig", "aiohttp", "pillow", "imageio-ffmpeg", "openai",
-    "scipy", "coal-library", "python-can", "typing-extensions",
+    "numpy", "pyyaml", "pydantic", "omegaconf", "ruckig", "aiohttp", "msgpack", "pillow", "imageio-ffmpeg", "openai",
+    "scipy", "coal-library",
     "pyrealsense2", "lerobot[feetech,kinematics]", "pin", "torch", "torchvision", "pytest", "pytest-xdist", "playwright",
 ]
 # the model server (pear/deploy/server): vLLM with the torch and FlashInfer it brings, Hydra and uvloop, what the

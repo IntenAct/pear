@@ -57,7 +57,7 @@ class Console:
         self.camera_feed = CameraFeed(None)
         self.robot: BaseRobot = pkgutil.resolve_name(config.robot_class)(config, cameras=self.camera_feed)
         self.uploads = ImageUploads(uploads_dir)
-        self.recordings = RenderedRecordings(root, self.robot.CAMERAS, compact=config.compact_recordings)
+        self.recordings = RenderedRecordings(root, self.robot.CAMERAS)
         self.annotations = Annotations()  # the one writer of the tasks' tags, which the page's service shares
 
         # held by every write of the state several threads write: the phase, the STOP latch, the Home review and the
@@ -142,7 +142,6 @@ class Console:
                 phase = Phase.SETTLING
 
             return {
-                **({"test_mode": True, "backend": "fake"} if self.robot.is_simulated else {}),
                 "phase": phase.value,
                 "profile": self.robot.profile(),
                 "model": self.model,
@@ -261,11 +260,12 @@ class Console:
                 self.home_review.plan = None
 
     def close(self) -> None:
-        """Stop motion and release the robot session, cameras and model session."""
+        """Stops the robot and releases it, the cameras and the model session; the motors must be disabled first."""
         self.stop(reason="GUI shutdown")
         if self.worker is not None:
             self.worker.join(self.WORKER_JOIN_S)
-        if not self.robot.PERSISTENT_HARDWARE and self.robot_status() != RobotStatus.OFF:
+        # the robot is shut down only once its motors are explicitly disabled
+        if self.robot_status() != RobotStatus.OFF:
             raise RuntimeError("Disable motors before shutting down the GUI service")
 
         self.watchdog.close()

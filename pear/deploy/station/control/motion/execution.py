@@ -58,7 +58,7 @@ class Execution(ABC):
             return None
 
         guard.check()
-        observation_after_move = self.observe()
+        observation_after_move = self._observe_for_grippers()
         guard.check()
 
         return self.operate_grippers(
@@ -107,6 +107,9 @@ class Execution(ABC):
             self.remaining_s(deadline, control_config.settle_timeout_s),
             lambda _: TimeoutError("No stable window before dispatch; no new command sent"),
         )
+
+    def _observe_for_grippers(self) -> Observation:
+        return self.observe()
 
     @abstractmethod
     def observe(self) -> Observation:

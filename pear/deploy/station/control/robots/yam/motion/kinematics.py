@@ -133,11 +133,7 @@ class YAMKinematics(BaseKinematics):
         return goal
 
     def _unreachable_error(self, failures, errors) -> UnreachablePoseError:
-        """Keep per-arm solver details until the robot has built its rejection."""
-        reasons = {arm: str(error) for arm, error in errors.items()}
-        rejection = UnreachablePoseError(self.unreachable_message(failures, arm_errors=reasons))
-        rejection.arm_errors = reasons
-        return rejection
+        return UnreachablePoseError(self.unreachable_message(failures))
 
     def _solve_arm(self, joint_positions: np.ndarray, delta: CartesianDelta) -> np.ndarray:
         """Returns the joints of one arm that reach its increment from the unrounded measured pose, solved once."""
@@ -207,9 +203,7 @@ class YAMKinematics(BaseKinematics):
         return np.r_[arm_positions[:joint_count], finger_positions]
 
     @classmethod
-    def unreachable_message(
-        cls, failures: list[tuple[str, CartesianDelta, float]], *, arm_errors: dict[str, str] | None = None
-    ) -> str:
+    def unreachable_message(cls, failures: list[tuple[str, CartesianDelta, float]]) -> str:
         """Returns the report of each unreachable arm: the largest fraction of its own increment that it solves."""
         parts = []
 

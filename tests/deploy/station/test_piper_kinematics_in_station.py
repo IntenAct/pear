@@ -5,15 +5,14 @@ import pytest
 
 from pear.deploy.station.control.joint.trajectory import JointMove
 from pear.deploy.station.control.motion.kinematics import UnreachablePoseError
-from pear.deploy.station.control.robots.piper.commands.accuracy_check import PiperAccuracyCheck
 from pear.deploy.station.control.robots.piper.formats import BIMANUAL_POSE
-from pear.deploy.station.control.robots.piper.layout import LAYOUT
 from pear.deploy.station.control.robots.piper.motion.actions import BimanualDelta, CartesianDelta
 from pear.deploy.station.control.robots.piper.motion.collision import CollisionChecker, CollisionError
 from pear.deploy.station.control.robots.piper.motion.kinematics import PiperKinematics
 from pear.deploy.station.control.robots.piper.motion.planning import PiperPlanning
 from pear.deploy.station.control.robots.piper.robot import PiperRobot
 from pear.deploy.station.control.robots.yam.formats import BIMANUAL_POSE as ORIGINAL
+from pear.deploy.station.control.robots.yam.layout import LAYOUT
 from piper_rigs import HOME, simulation
 from stand_in_clients import DemonstrationActions
 
@@ -27,16 +26,20 @@ def delta(side, xyz, angles=(0, 0, 0)):
     return CartesianDelta(side=side, delta_position_cm=list(xyz), delta_rpy_rad=list(angles))
 
 
-def test_visual_joint_angles_mount_and_gripper_opening(kinematics):
+def test_right_mount_correction_matches_fk_ik_and_collision_model(kinematics):
     config = kinematics.robot_config
-    kin = PiperKinematics(replace(config, geometry=replace(config.geometry, flange_roll_offset_rad=0.4)))
-    joints = [0.3, 0.4, -0.5, 0.6, 0.7, -0.8]
-    view = kin.arm_view("right", [*joints, 0.25])
-    assert view["joints_rad"] == joints
-    assert view["mount_rad"] == 0.4
-    assert view["opening_m"] == pytest.approx(0.025)
-    np.testing.assert_allclose(view["tcp"], kin.pose("right", joints))
-    np.testing.assert_allclose(view["points"][-1], kin.data.oMi[6].translation + [0, -0.3, 0])
+    geometry = replace(config.geometry, right_base_delta=[0.009, -0.003, 0.004, 0.02, -0.03])
+    kin = PiperKinematics(replace(config, geometry=geometry))
+    q = np.array([0.3, 0.4, -0.5, 0.6, 0.7, -0.8])
+    expected = geometry.base_transform("right").homogeneous @ kin.local_pose("right", q)
+    np.testing.assert_allclose(kin.pose("right", q), expected)
+    np.testing.assert_allclose(kin.pose("left", q), kinematics.pose("left", q))
+    recovered = kin.solve("right", q + 0.001, expected[:3, 3], expected[:3, :3])
+    np.testing.assert_allclose(kin.pose("right", recovered), expected, atol=1e-5)
+    checker = CollisionChecker(geometry)
+    checker.pin.forwardKinematics(checker.model, checker.data, np.tile(q, 2))
+    flange = checker.data.oMi[checker.tcp_joints["right"]]
+    np.testing.assert_allclose((flange * kin.tool).homogeneous, expected)
 
 
 def test_zero_pose_uses_measured_convention_and_bimanual_schema(kinematics):
@@ -224,37 +227,6 @@ def test_clearance_includes_arm_bodies_table_and_cameras(kinematics):
     oversized = {**geometry.wrist_boxes, "left": [0.0, -0.45, 0.0, 0.15, 0.45, 0.1]}
     with pytest.raises(CollisionError, match="camera"):
         CollisionChecker(replace(geometry, wrist_boxes=oversized)).check(HOME)
-
-
-@pytest.mark.parametrize("side", LAYOUT.arms)
-def test_six_accuracy_stops_preflight_without_other_arm_motion(kinematics, side):
-    poses = PiperAccuracyCheck.plan(kinematics.robot_config, side, HOME)
-    assert len(poses) == 6
-    other = "left" if side == "right" else "right"
-    assert all(p["duration_s"] > 0 and p["target"][other] == HOME[:7] for p in poses)
-
-
-def test_return_via_checks_both_legs_around_a_center_camera_mast(kinematics):
-    geometry = replace(
-        kinematics.robot_config.geometry,
-        base_spacing_m=0.618,
-        wrist_boxes={side: [-0.055, 0, 0.065, 0.19, 0.28, 0.21] for side in LAYOUT.arms},
-        obstacles=[[-0.055, 0.010, 0.325, 0.33, 0.28, 0.95]],
-    )
-    cfg = replace(kinematics.robot_config, geometry=geometry)
-    for via in (None, 1, 5):
-        with pytest.raises(CollisionError, match="obstacle0"):
-            PiperAccuracyCheck.plan(cfg, "left", HOME, return_via=via)
-    stops = PiperAccuracyCheck.plan(cfg, "left", HOME, return_via=2)
-    assert len(stops) == 6
-    assert PiperAccuracyCheck.return_targets(stops, HOME, 2) == [stops[1]["target"], LAYOUT.split(HOME)]
-    for bad in (0, 6, -1, True):
-        with pytest.raises(ValueError, match="waypoint"):
-            PiperAccuracyCheck.return_targets(stops, HOME, bad)
-    # A waypoint on the way back cannot excuse an invalid outbound path.
-    blocked = replace(geometry, obstacles=[*geometry.obstacles, [0.445, 0, 0.12, 0.36, 1, 0.26]])
-    with pytest.raises(CollisionError, match="obstacle1"):
-        PiperAccuracyCheck.plan(replace(cfg, geometry=blocked), "left", HOME, return_via=2)
 
 
 def test_zero_to_top_grasp_rotates_the_pinch_axis_without_moving_the_contact_center(kinematics):

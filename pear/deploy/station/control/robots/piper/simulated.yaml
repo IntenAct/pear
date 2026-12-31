@@ -1,9 +1,7 @@
-# Offline only. Ideal joint tracking, synthetic frames, example geometry.
+# Offline only. Example geometry for planning tests.
 robot_class: pear.deploy.station.control.robots.piper.robot.PiperRobot
 run_dir: ${oc.env:WORK_DIR,/tmp}/runs/piper-sim
 robot:
-  hardware_service:
-    backend: simulated
   geometry:
     base_spacing_m: 0.60
     workspace_z_min_m: 0.01

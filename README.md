@@ -94,8 +94,7 @@ Then start a Ray cluster and launch your first run:
 | [SO-101](https://github.com/TheRobotStudio/SO-ARM100) | one, with a gripper | deployment |
 | [AgileX Piper](docs/getting_started/piper.md) | two, with grippers | offline tested, site commissioning required |
 
-On a [configured PiPER station](docs/getting_started/piper.md), run `./start-piper --status` to inspect the service.
-Running `./start-piper` starts the hardware service, **enables and homes both arms with open grippers**, then serves the GUI in the same terminal.
+For [PiPER](docs/getting_started/piper.md), run `./start console` in `piper-aio-intenact` and open **Models → PEAR → Setup**. AIO manages inference, cameras and arm control.
 
 ## Supported Hardware
 
